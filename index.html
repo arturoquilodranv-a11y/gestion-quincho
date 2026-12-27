@@ -1,156 +1,2433 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gestión de Quincho</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-</head>
-<body class="bg-slate-100 p-4 md:p-8 font-sans">
-    <div class="max-w-4xl mx-auto bg-white p-6 rounded-xl shadow-lg border border-slate-200">
-        <h1 class="text-3xl font-bold mb-6 text-center text-slate-800">Administración de Quincho</h1>
-        
-        <!-- Pestañas de Navegación -->
-        <div class="flex border-b mb-6">
-            <button id="tab-calendario" class="px-6 py-3 font-semibold text-blue-700 border-b-2 border-blue-700 focus:outline-none transition-colors">Calendario de Reservas</button>
-            <button id="tab-socios" class="px-6 py-3 font-semibold text-slate-500 hover:text-blue-700 focus:outline-none transition-colors">Personal (Descuento Mensual)</button>
-        </div>
-        
-        <!-- Vista Calendario -->
-        <div id="view-calendario">
-            <div class="flex justify-between items-center mb-4">
-                <h2 class="text-xl font-bold text-slate-700">Mes Actual</h2>
-                <div class="flex gap-2 text-sm">
-                    <span class="px-2 py-1 bg-green-500 text-white rounded">Personal Interno</span>
-                    <span class="px-2 py-1 bg-blue-500 text-white rounded">Externo</span>
-                </div>
-            </div>
-            
-            <div class="grid grid-cols-7 gap-2 text-center font-bold mb-2 text-slate-600">
-                <div>Lun</div><div>Mar</div><div>Mié</div><div>Jue</div><div>Vie</div><div>Sáb</div><div>Dom</div>
-            </div>
-            <div id="calendar-grid" class="grid grid-cols-7 gap-2"></div>
-            <p class="text-sm text-slate-500 mt-4">* Haz clic en un día para agendar o cancelar una reserva.</p>
-        </div>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Comisiones Administrativas JAL CMLR</title>
 
-        <!-- Vista Socios -->
-        <div id="view-socios" class="hidden">
-            <h2 class="text-xl font-bold mb-4 text-slate-700">Listado de Personal Activo</h2>
-            <div class="flex gap-2 mb-6">
-                <input type="text" id="nuevo-socio" placeholder="Nombre completo del funcionario" class="border border-slate-300 p-3 flex-1 rounded focus:outline-none focus:border-blue-500">
-                <button onclick="agregarSocio()" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded font-semibold transition-colors">Agregar</button>
-            </div>
-            <div class="bg-slate-50 rounded border border-slate-200">
-                <ul id="lista-socios" class="divide-y divide-slate-200"></ul>
-            </div>
-        </div>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Chart.js para gráfica del Rancho -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    * {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      background-color: #e2e8f0;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(24px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in { animation: fadeIn 0.25s ease-out forwards; }
+    .animate-slide-up { animation: slideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+    /* Ocultar scrollbar en tabs horizontales */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Estilos para imprimir solo el Ticket físico */
+    @media print {
+      body * { visibility: hidden !important; }
+      #ticket-modal, #ticket-modal * { visibility: visible !important; }
+      #ticket-modal {
+        position: fixed !important;
+        inset: 0 !important;
+        background: white !important;
+        display: flex !important;
+        align-items: flex-start !important;
+        justify-content: center !important;
+        padding: 16px !important;
+      }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body class="text-slate-900 antialiased">
+
+  <!-- CONTENEDOR PRINCIPAL MOBILE-FIRST -->
+  <div id="app-shell" class="max-w-md mx-auto min-h-screen bg-slate-50 shadow-2xl relative flex flex-col overflow-x-hidden">
+
+    <!-- ==================== NOTIFICACIÓN TOAST ==================== -->
+    <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-[100] w-[92%] max-w-sm pointer-events-none space-y-2"></div>
+
+    <!-- ==================== PANTALLA DE CARGA ==================== -->
+    <div id="loading-screen" class="fixed inset-0 z-50 max-w-md mx-auto bg-slate-900 text-white flex flex-col items-center justify-center p-6">
+      <div class="w-16 h-16 rounded-3xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/30 mb-4 animate-pulse">
+        <i data-lucide="shield-check" class="w-8 h-8 text-white"></i>
+      </div>
+      <h1 class="text-xl font-extrabold tracking-tight text-center">Comisiones Administrativas</h1>
+      <p class="text-emerald-400 font-bold text-sm tracking-wide">JAL CMLR</p>
+      <p id="loading-status" class="text-xs text-slate-400 mt-4">Conectando con la base de datos...</p>
     </div>
 
-    <script>
-        // Almacenamiento Local (Persistencia en navegador)
-        let socios = JSON.parse(localStorage.getItem('quincho_socios')) || [];
-        let reservas = JSON.parse(localStorage.getItem('quincho_reservas')) || {};
+    <!-- ==================== PANTALLA DE LOGIN (VALIDACIÓN POR RUT) ==================== -->
+    <section id="login-screen" class="hidden min-h-screen flex flex-col justify-between bg-slate-900 text-white relative overflow-hidden">
+      <!-- Decoración de fondo -->
+      <div class="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-emerald-500/20 blur-3xl pointer-events-none"></div>
+      <div class="absolute top-40 -left-24 w-64 h-64 rounded-full bg-teal-500/15 blur-3xl pointer-events-none"></div>
 
-        // Control de Pestañas
-        document.getElementById('tab-calendario').onclick = () => {
-            document.getElementById('view-calendario').classList.remove('hidden');
-            document.getElementById('view-socios').classList.add('hidden');
-            document.getElementById('tab-calendario').classList.add('text-blue-700', 'border-b-2', 'border-blue-700');
-            document.getElementById('tab-socios').classList.remove('text-blue-700', 'border-b-2', 'border-blue-700', 'text-slate-500');
-            document.getElementById('tab-socios').classList.add('text-slate-500');
+      <!-- Encabezado Login -->
+      <div class="p-7 pt-10 relative z-10 space-y-4">
+        <div>
+          <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 border border-white/10 text-xs font-medium text-emerald-300 mb-4">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            Portal Interno JAL CMLR
+          </div>
+          <h1 class="text-3xl font-extrabold tracking-tight leading-tight">
+            Comisiones Administrativas<br /><span class="text-emerald-400">JAL CMLR</span>
+          </h1>
+        </div>
+
+        <!-- Misión Institucional JAL CMLR -->
+        <div class="bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl p-4 space-y-1.5">
+          <div class="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+            <i data-lucide="compass" class="w-3.5 h-3.5"></i>
+            <span>Misión JAL CMLR</span>
+          </div>
+          <p class="text-xs text-slate-200 leading-relaxed">
+            Proporcionar el apoyo administrativo, logístico, de bienestar y de servicios generales a las unidades, escuelas e institutos del Campo Militar "La Reina", asegurando la óptima disponibilidad de sus instalaciones, alimentación y comisiones en beneficio de todo el personal.
+          </p>
+        </div>
+      </div>
+
+      <!-- Tarjeta Formulario Login -->
+      <div class="bg-white text-slate-900 rounded-t-[2rem] p-6 pb-8 shadow-2xl relative z-10 space-y-5">
+        <form id="login-form" class="space-y-4">
+          <div>
+            <label for="login-rut" class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5">RUT del Funcionario</label>
+            <div class="relative">
+              <i data-lucide="id-card" class="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+              <input
+                type="text"
+                id="login-rut"
+                placeholder="Ej: 12.345.678-9"
+                maxlength="12"
+                autocomplete="off"
+                required
+                class="w-full pl-11 pr-4 py-3.5 rounded-2xl border border-slate-200 bg-slate-50 text-base font-mono font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900 transition"
+              />
+            </div>
+          </div>
+
+          <!-- PIN solo si el RUT corresponde a Administrador -->
+          <div id="admin-pin-wrapper" class="hidden animate-fade-in">
+            <label for="login-pin" class="block text-xs font-bold text-amber-700 uppercase tracking-wider mb-1.5">PIN de Administrador</label>
+            <div class="relative">
+              <i data-lucide="lock" class="w-5 h-5 text-amber-500 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+              <input
+                type="password"
+                id="login-pin"
+                inputmode="numeric"
+                maxlength="6"
+                placeholder="Ingresa PIN (Demo: 1234)"
+                class="w-full pl-11 pr-4 py-3.5 rounded-2xl border border-amber-300 bg-amber-50/50 text-base font-mono font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500 transition"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            class="w-full py-4 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-bold text-sm shadow-lg shadow-slate-900/20 flex items-center justify-center gap-2 transition"
+          >
+            <span>Ingresar al Portal</span>
+            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+          </button>
+        </form>
+
+        <!-- Accesos rápidos de prueba -->
+        <div class="pt-4 border-t border-slate-100 space-y-2.5">
+          <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider text-center">Accesos rápidos de demostración</p>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" onclick="quickLogin('11.111.111-1', '1234')" class="p-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200/80 text-center transition">
+              <span class="block text-[11px] font-extrabold text-amber-900">Admin</span>
+              <span class="block text-[10px] text-amber-700 font-mono">PIN 1234</span>
+            </button>
+            <button type="button" onclick="quickLogin('22.222.222-2')" class="p-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 text-center transition">
+              <span class="block text-[11px] font-extrabold text-emerald-900">Todas</span>
+              <span class="block text-[10px] text-emerald-700">9 comisiones</span>
+            </button>
+            <button type="button" onclick="quickLogin('15.432.198-5')" class="p-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200/80 text-center transition">
+              <span class="block text-[11px] font-extrabold text-sky-900">Parcial</span>
+              <span class="block text-[10px] text-sky-700">Solo 2 com.</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== APLICACIÓN PRINCIPAL ==================== -->
+    <div id="main-app" class="hidden flex-1 flex flex-col pb-24">
+
+      <!-- HEADER FIJO SUPERIOR -->
+      <header class="sticky top-0 z-30 bg-slate-900 text-white px-4 py-3.5 flex items-center justify-between shadow-md">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <button id="header-back-btn" onclick="switchTab('home')" class="hidden p-2 -ml-1 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 transition" aria-label="Volver">
+            <i data-lucide="arrow-left" class="w-4 h-4"></i>
+          </button>
+          <div class="min-w-0">
+            <h2 id="header-title" class="font-extrabold text-base tracking-tight truncate">JAL CMLR</h2>
+            <div class="flex items-center gap-1.5">
+              <span id="connection-dot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+              <span id="connection-label" class="text-[10px] text-slate-300 font-medium truncate">Conectado en tiempo real</span>
+            </div>
+          </div>
+        </div>
+        <button onclick="logout()" class="p-2 rounded-xl bg-white/10 hover:bg-rose-500/20 hover:text-rose-300 text-slate-200 transition" title="Cerrar sesión">
+          <i data-lucide="log-out" class="w-4 h-4"></i>
+        </button>
+      </header>
+
+      <!-- CONTENIDO SCROLLEABLE -->
+      <main class="flex-1 p-4 space-y-5">
+
+        <!-- ===== TAB 1: INICIO (DASHBOARD EXCLUSIVO POR COMISIÓN) ===== -->
+        <section id="tab-home" class="space-y-5 animate-fade-in">
+          <!-- Tarjeta de Bienvenida -->
+          <div class="bg-slate-900 text-white rounded-3xl p-5 shadow-lg relative overflow-hidden">
+            <div class="absolute -right-10 -top-10 w-36 h-36 rounded-full bg-emerald-500/20 blur-2xl pointer-events-none"></div>
+            <div class="flex items-start justify-between gap-3 relative z-10">
+              <div class="min-w-0">
+                <span id="home-user-role-badge" class="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-[10px] font-bold uppercase tracking-wider mb-2">Personal Habilitado</span>
+                <h3 id="home-user-name" class="text-lg font-extrabold truncate">Bienvenido</h3>
+                <p id="home-user-meta" class="text-xs text-slate-300 mt-0.5 truncate">RUT • Unidad</p>
+              </div>
+              <div class="w-11 h-11 rounded-2xl bg-white/10 flex items-center justify-center shrink-0">
+                <i data-lucide="user-check" class="w-5 h-5 text-emerald-400"></i>
+              </div>
+            </div>
+            <div class="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-xs">
+              <span class="text-slate-300">Comisiones habilitadas en tu RUT:</span>
+              <span id="home-comisiones-count" class="font-extrabold text-emerald-400">0 / 9</span>
+            </div>
+          </div>
+
+          <!-- Aviso si no tiene ninguna comisión asignada -->
+          <div id="home-no-comisiones" class="hidden bg-white rounded-3xl p-6 border border-slate-200 text-center space-y-2 shadow-sm">
+            <div class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-500 mx-auto flex items-center justify-center">
+              <i data-lucide="lock" class="w-6 h-6"></i>
+            </div>
+            <h4 class="font-bold text-slate-900 text-sm">Sin comisiones habilitadas</h4>
+            <p class="text-xs text-slate-500 leading-relaxed">Tu RUT figura en nómina, pero aún no tiene comisiones administrativas activas. Solicita al administrador que te incorpore al listado correspondiente.</p>
+          </div>
+
+          <!-- CATEGORÍA C: RANCHO (DESTACADO) -->
+          <div id="group-rancho">
+            <div class="flex items-center justify-between mb-2.5 px-1">
+              <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider">Alimentación</h3>
+              <span class="text-[11px] font-semibold text-emerald-600">Reserva con 1 día de anticipación</span>
+            </div>
+            <button data-comision="rancho" onclick="openRanchoView()" class="comision-card w-full group text-left bg-gradient-to-r from-emerald-600 to-teal-600 text-white rounded-2xl p-4 shadow-md hover:shadow-lg active:scale-[0.99] transition flex items-center gap-4">
+              <div class="p-3.5 rounded-2xl bg-white/15 backdrop-blur-sm">
+                <i data-lucide="utensils" class="w-6 h-6 text-white"></i>
+              </div>
+              <div class="flex-1 min-w-0">
+                <h4 class="font-bold text-base truncate">Rancho / Almuerzo</h4>
+                <p class="text-xs text-emerald-50 mt-0.5">Comida única • Desde mañana en adelante</p>
+              </div>
+              <i data-lucide="chevron-right" class="w-5 h-5 text-white/80 group-hover:translate-x-0.5 transition"></i>
+            </button>
+          </div>
+
+          <!-- CATEGORÍA A: QUINCHOS Y EVENTOS -->
+          <div id="group-espacios">
+            <div class="flex items-center justify-between mb-2.5 px-1">
+              <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider">Quinchos y Eventos</h3>
+              <span class="text-[11px] text-amber-600 font-semibold">Requiere lista invitados</span>
+            </div>
+            <div class="grid grid-cols-1 gap-3">
+              <button data-comision="quincho_jal" onclick="openSpaceBooking('quincho_jal')" class="comision-card group text-left bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm hover:shadow-md active:scale-[0.99] transition flex items-center gap-3.5">
+                <div class="p-3 rounded-2xl bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white transition">
+                  <i data-lucide="flame" class="w-5 h-5"></i>
+                </div>
+                <div class="flex-1 min-w-0">
+                  <h4 class="font-bold text-slate-900 text-sm truncate">Quincho JAL</h4>
+                  <p class="text-xs text-slate-500">Arriendo por día • Aprobación Admin</p>
+                </div>
+                <i data-lucide="chevron-right" class="w-4 h-4 text-slate-300"></i>
+              </button>
+
+              <button data-comision="quincho_padre_hurtado" onclick="openSpaceBooking('quincho_padre_hurtado')" class="comision-card group text-left bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm hover:shadow-md active:scale-[0.99] transition flex items-center gap-3.5">
+                <div class="p-3 rounded-2xl bg-amber-50 text-amber-600 group-hover:bg-amber-500 group-hover:text-white transition">
+                  <i data-lucide="trees" class="w-5 h-5"></i>
+                </div>
+                <div class="flex-1 min-w-0">
+                  <h4 class="font-bold text-slate-900 text-sm truncate">Quincho Padre Hurtado</h4>
+                  <p class="text-xs text-slate-500">Arriendo por día • Aprobación Admin</p>
+                </div>
+                <i data-lucide="chevron-right" class="w-4 h-4 text-slate-300"></i>
+              </button>
+
+              <button data-comision="club_martes" onclick="openSpaceBooking('club_martes')" class="comision-card group text-left bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm hover:shadow-md active:scale-[0.99] transition flex items-center gap-3.5">
+                <div class="p-3 rounded-2xl bg-indigo-50 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white transition">
+                  <i data-lucide="sparkles" class="w-5 h-5"></i>
+                </div>
+                <div class="flex-1 min-w-0">
+                  <h4 class="font-bold text-slate-900 text-sm truncate">Sala de Eventos Club Martes</h4>
+                  <p class="text-xs text-slate-500">Celebraciones y eventos • Lista adjunta</p>
+                </div>
+                <i data-lucide="chevron-right" class="w-4 h-4 text-slate-300"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- CATEGORÍA B: DEPORTES Y SERVICIOS -->
+          <div id="group-servicios">
+            <div class="flex items-center justify-between mb-2.5 px-1">
+              <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider">Deportes y Servicios</h3>
+              <span class="text-[11px] text-slate-400 font-medium">Bloques horarios</span>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <button data-comision="cancha_futbol" onclick="openServiceBooking('cancha_futbol')" class="comision-card group text-left bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm hover:shadow-md active:scale-[0.98] transition flex flex-col gap-2.5">
+                <div class="w-10 h-10 rounded-xl bg-green-50 text-green-600 flex items-center justify-center group-hover:bg-green-600 group-hover:text-white transition">
+                  <i data-lucide="trophy" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <h4 class="font-bold text-slate-900 text-sm">Cancha Fútbol</h4>
+                  <p class="text-[11px] text-slate-500">08:00 - 19:00 (1h)</p>
+                </div>
+              </button>
+
+              <button data-comision="cancha_tenis" onclick="openServiceBooking('cancha_tenis')" class="comision-card group text-left bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm hover:shadow-md active:scale-[0.98] transition flex flex-col gap-2.5">
+                <div class="w-10 h-10 rounded-xl bg-lime-50 text-lime-700 flex items-center justify-center group-hover:bg-lime-600 group-hover:text-white transition">
+                  <i data-lucide="circle-dot" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <h4 class="font-bold text-slate-900 text-sm">Cancha Tenis</h4>
+                  <p class="text-[11px] text-slate-500">08:00 - 19:00 (1h)</p>
+                </div>
+              </button>
+
+              <button data-comision="tatami" onclick="openServiceBooking('tatami')" class="comision-card group text-left bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm hover:shadow-md active:scale-[0.98] transition flex flex-col gap-2.5">
+                <div class="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center group-hover:bg-rose-600 group-hover:text-white transition">
+                  <i data-lucide="dumbbell" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <h4 class="font-bold text-slate-900 text-sm">Tatami</h4>
+                  <p class="text-[11px] text-slate-500">08:00 - 19:00 (1h)</p>
+                </div>
+              </button>
+
+              <button data-comision="peluqueria" onclick="openServiceBooking('peluqueria')" class="comision-card group text-left bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm hover:shadow-md active:scale-[0.98] transition flex flex-col gap-2.5">
+                <div class="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center group-hover:bg-sky-600 group-hover:text-white transition">
+                  <i data-lucide="scissors" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <h4 class="font-bold text-slate-900 text-sm">Peluquería</h4>
+                  <p class="text-[11px] text-slate-500">08:00 - 16:00 (30m)</p>
+                </div>
+              </button>
+
+              <button data-comision="sastreria" onclick="openServiceBooking('sastreria')" class="comision-card col-span-2 group text-left bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm hover:shadow-md active:scale-[0.99] transition flex items-center gap-3.5">
+                <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center group-hover:bg-slate-900 group-hover:text-white transition">
+                  <i data-lucide="shirt" class="w-5 h-5"></i>
+                </div>
+                <div class="flex-1 min-w-0">
+                  <h4 class="font-bold text-slate-900 text-sm">Sastrería</h4>
+                  <p class="text-[11px] text-slate-500">08:00 - 16:50 (30m) • Medidas, arreglos y retiros</p>
+                </div>
+                <i data-lucide="chevron-right" class="w-4 h-4 text-slate-300"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Resumen discreto de comisiones NO inscritas -->
+          <div id="home-restricted-box" class="hidden bg-slate-100/90 border border-slate-200 rounded-2xl p-3.5 space-y-2">
+            <div class="flex items-center gap-2 text-xs font-bold text-slate-500">
+              <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+              <span>Otras comisiones (sin inscripción activa)</span>
+            </div>
+            <div id="home-restricted-list" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </section>
+
+        <!-- ===== VISTA A: CALENDARIO QUINCHOS Y SALA CLUB MARTES ===== -->
+        <section id="view-space" class="hidden space-y-4 animate-fade-in">
+          <div class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm space-y-4">
+            <div class="flex items-center justify-between">
+              <button onclick="changeCalendarMonth(-1)" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+                <i data-lucide="chevron-left" class="w-4 h-4"></i>
+              </button>
+              <h3 id="calendar-month-label" class="font-extrabold text-slate-900 text-sm capitalize">Mes Año</h3>
+              <button onclick="changeCalendarMonth(1)" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+                <i data-lucide="chevron-right" class="w-4 h-4"></i>
+              </button>
+            </div>
+
+            <!-- Días de la semana -->
+            <div class="grid grid-cols-7 text-center text-[11px] font-bold text-slate-400">
+              <div>Lu</div><div>Ma</div><div>Mi</div><div>Ju</div><div>Vi</div><div>Sá</div><div>Do</div>
+            </div>
+
+            <!-- Grilla de días -->
+            <div id="calendar-grid" class="grid grid-cols-7 gap-1.5"></div>
+
+            <!-- Leyenda -->
+            <div class="flex items-center justify-center gap-4 pt-2 border-t border-slate-100 text-[11px] font-medium text-slate-600">
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>Libre</span>
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>Pendiente</span>
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>Aprobado</span>
+            </div>
+          </div>
+
+          <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-xs text-amber-800 flex items-start gap-2.5">
+            <i data-lucide="file-text" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+            <p>Selecciona un día disponible en verde. Para solicitar arriendo debes adjuntar obligatoriamente la <strong>Lista de Invitados</strong> y esperar aprobación del administrador.</p>
+          </div>
+        </section>
+
+        <!-- ===== VISTA B: DEPORTES Y SERVICIOS (BLOQUES HORARIOS) ===== -->
+        <section id="view-service" class="hidden space-y-4 animate-fade-in">
+          <div class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm space-y-4">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h3 id="service-subtitle" class="font-bold text-slate-900 text-sm">Selecciona fecha y bloque</h3>
+                <p id="service-hours-hint" class="text-xs text-slate-500">Bloques disponibles en tiempo real</p>
+              </div>
+              <input type="date" id="service-date-input" onchange="onServiceDateChange()" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-800 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-900" />
+            </div>
+
+            <div id="service-slots-grid" class="grid grid-cols-3 gap-2"></div>
+          </div>
+        </section>
+
+        <!-- ===== VISTA C: RANCHO / ALMUERZOS (COMIDA ÚNICA ANTICIPADA) ===== -->
+        <section id="view-rancho" class="hidden space-y-4 animate-fade-in">
+          <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm space-y-4">
+            <div class="flex items-center gap-3">
+              <div class="p-3 rounded-2xl bg-emerald-50 text-emerald-600">
+                <i data-lucide="utensils-crossed" class="w-6 h-6"></i>
+              </div>
+              <div>
+                <h3 class="font-bold text-slate-900 text-base">Confirmación de Almuerzo</h3>
+                <p class="text-xs text-slate-500">Comida única • Solo inscripciones desde mañana en adelante.</p>
+              </div>
+            </div>
+
+            <!-- Aviso regla cocina -->
+            <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3 text-xs text-amber-800 flex items-start gap-2">
+              <i data-lucide="info" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+              <p><strong>Organización de cocina:</strong> No se permite inscribirse para el mismo día. Reserva con al menos <strong>1 día de anticipación</strong> para preparar las porciones exactas.</p>
+            </div>
+
+            <!-- Selector fecha rápido (mañana o futuro) -->
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1.5">Fecha de almuerzo (desde mañana)</label>
+              <div class="flex gap-2 mb-2">
+                <button type="button" onclick="setRanchoQuickDate(1)" id="rancho-btn-tomorrow" class="flex-1 py-2.5 rounded-xl text-xs font-bold border transition">Mañana</button>
+                <button type="button" onclick="setRanchoQuickDate(2)" id="rancho-btn-after-tomorrow" class="flex-1 py-2.5 rounded-xl text-xs font-bold border transition">Pasado mañana</button>
+              </div>
+              <input type="date" id="rancho-date-input" onchange="onRanchoDateChange()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-slate-900" />
+            </div>
+
+            <!-- Menú del día seleccionado -->
+            <div id="rancho-selected-menu-card" class="bg-emerald-50/80 border border-emerald-200 rounded-2xl p-3.5 space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
+                  <i data-lucide="chef-hat" class="w-3.5 h-3.5"></i>
+                  <span id="rancho-menu-day-title">Menú del día</span>
+                </span>
+                <span class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold">Comida única</span>
+              </div>
+              <p id="rancho-menu-day-desc" class="text-xs font-semibold text-slate-800 leading-relaxed"></p>
+            </div>
+
+            <!-- Minuta Semanal (Lunes a Viernes) -->
+            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                  <i data-lucide="calendar-days" class="w-3.5 h-3.5 text-slate-500"></i>
+                  Minuta Semanal (Lunes a Viernes)
+                </span>
+              </div>
+              <div id="rancho-weekly-menu-list" class="space-y-1.5"></div>
+            </div>
+
+            <!-- Si ya confirmó ese día -->
+            <div id="rancho-already-booked" class="hidden bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-3">
+              <div class="flex items-center gap-2.5">
+                <div class="p-2 rounded-xl bg-emerald-600 text-white shrink-0">
+                  <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+                </div>
+                <div class="min-w-0">
+                  <h4 class="font-bold text-emerald-950 text-sm">Almuerzo confirmado</h4>
+                  <p id="rancho-booked-summary" class="text-xs text-emerald-700 capitalize"></p>
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" onclick="openCurrentRanchoTicket()" class="py-2.5 rounded-xl bg-slate-900 text-white font-bold text-xs flex items-center justify-center gap-1.5">
+                  <i data-lucide="ticket" class="w-3.5 h-3.5"></i>
+                  <span>Ver Ticket</span>
+                </button>
+                <button type="button" onclick="cancelCurrentRanchoBooking()" class="py-2.5 rounded-xl bg-rose-50 text-rose-600 font-bold text-xs">
+                  Cancelar
+                </button>
+              </div>
+            </div>
+
+            <!-- Formulario Rancho -->
+            <form id="rancho-form" class="space-y-3">
+              <div id="rn-applicant-fields" class="space-y-2.5"></div>
+              <button type="submit" class="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-bold text-sm shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2 transition">
+                <i data-lucide="ticket" class="w-4 h-4"></i>
+                <span>Confirmar Almuerzo y Obtener Ticket</span>
+              </button>
+            </form>
+          </div>
+        </section>
+
+        <!-- ===== TAB 2: MIS RESERVAS Y TICKETS ===== -->
+        <section id="tab-bookings" class="hidden space-y-3 animate-fade-in">
+          <div class="flex items-center justify-between px-1">
+            <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider">Mis Solicitudes y Tickets</h3>
+            <span id="bookings-count-badge" class="px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[11px] font-bold">0</span>
+          </div>
+          <div id="my-bookings-list" class="space-y-3"></div>
+        </section>
+
+        <!-- ===== TAB 3: PANEL ADMINISTRADOR ===== -->
+        <section id="tab-admin" class="hidden space-y-4 animate-fade-in">
+          <!-- Sub-navegación Admin -->
+          <div class="flex gap-1.5 bg-slate-200/80 p-1 rounded-2xl overflow-x-auto no-scrollbar">
+            <button onclick="switchAdminSubtab('rancho')" id="admin-tab-btn-rancho" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold whitespace-nowrap transition">Rancho</button>
+            <button onclick="switchAdminSubtab('espacios')" id="admin-tab-btn-espacios" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold whitespace-nowrap transition">Quinchos</button>
+            <button onclick="switchAdminSubtab('servicios')" id="admin-tab-btn-servicios" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold whitespace-nowrap transition">Agenda</button>
+            <button onclick="switchAdminSubtab('nomina')" id="admin-tab-btn-nomina" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold whitespace-nowrap transition">Nómina</button>
+          </div>
+
+          <!-- SUB-TAB ADMIN 1: RANCHO (COCINA + GRÁFICA) -->
+          <div id="admin-subtab-rancho" class="space-y-4">
+            <div class="bg-gradient-to-br from-slate-900 to-slate-800 text-white rounded-3xl p-5 shadow-lg space-y-4">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <p class="text-[11px] uppercase tracking-wider text-emerald-400 font-bold">Control de Cocina</p>
+                  <h3 class="text-sm font-bold text-slate-200">Total Porciones a Preparar</h3>
+                </div>
+                <input type="date" id="admin-rancho-date" onchange="renderAdminRancho()" class="px-2.5 py-1.5 rounded-xl bg-white/10 border border-white/15 text-xs font-bold text-white focus:outline-none" />
+              </div>
+
+              <div class="flex items-end justify-between gap-2">
+                <div>
+                  <span id="admin-rancho-total" class="text-5xl font-extrabold tracking-tight">0</span>
+                  <span class="text-xs text-slate-300 ml-1.5 font-medium">porciones (comida única)</span>
+                </div>
+                <div class="flex flex-col gap-1.5">
+                  <button onclick="openEditMenuModal()" class="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition">
+                    <i data-lucide="chef-hat" class="w-3.5 h-3.5"></i>
+                    <span>Editar Menú</span>
+                  </button>
+                  <button onclick="exportRanchoCSV()" class="px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 transition shadow-md">
+                    <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                    <span>Exportar CSV</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Gráfica por Unidad -->
+            <div class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm space-y-3">
+              <div class="flex items-center justify-between">
+                <h4 class="font-bold text-slate-900 text-xs uppercase tracking-wider">Comensales por Unidad</h4>
+                <span class="text-[11px] text-slate-400">Tiempo real</span>
+              </div>
+              <div class="h-52 relative">
+                <canvas id="rancho-unit-chart"></canvas>
+              </div>
+            </div>
+
+            <!-- Filtro y lista de comensales -->
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <h4 class="font-bold text-slate-700 text-xs uppercase tracking-wider">Listado de Comensales</h4>
+                <select id="admin-rancho-unit-filter" onchange="renderAdminRancho()" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700">
+                  <option value="todas">Todas las unidades</option>
+                </select>
+              </div>
+              <div id="admin-rancho-list" class="space-y-2"></div>
+            </div>
+          </div>
+
+          <!-- SUB-TAB ADMIN 2: QUINCHOS Y CLUB MARTES -->
+          <div id="admin-subtab-espacios" class="hidden space-y-3">
+            <div id="admin-espacios-list" class="space-y-3"></div>
+          </div>
+
+          <!-- SUB-TAB ADMIN 3: AGENDA DEPORTES Y SERVICIOS -->
+          <div id="admin-subtab-servicios" class="hidden space-y-3">
+            <div class="grid grid-cols-2 gap-2">
+              <select id="admin-service-filter" onchange="renderAdminServicios()" class="px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700">
+                <option value="todos">Todos los servicios</option>
+              </select>
+              <input type="date" id="admin-service-date" onchange="renderAdminServicios()" class="px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700" />
+            </div>
+            <div id="admin-servicios-list" class="space-y-2.5"></div>
+          </div>
+
+          <!-- SUB-TAB ADMIN 4: NÓMINA Y CARGA DE LISTADOS POR COMISIÓN -->
+          <div id="admin-subtab-nomina" class="hidden space-y-3">
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="openBulkNominaModal()" class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition">
+                <i data-lucide="upload" class="w-4 h-4"></i>
+                <span>Cargar Listado</span>
+              </button>
+              <button onclick="openAddNominaModal()" class="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition">
+                <i data-lucide="user-plus" class="w-4 h-4"></i>
+                <span>Agregar 1 RUT</span>
+              </button>
+            </div>
+
+            <div class="space-y-2">
+              <div class="relative">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                <input type="text" id="nomina-search" oninput="renderAdminNomina()" placeholder="Buscar RUT, nombre o unidad..." class="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-slate-900" />
+              </div>
+              <select id="nomina-comision-filter" onchange="renderAdminNomina()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700">
+                <option value="todas">Filtrar listado por comisión: Todas</option>
+              </select>
+            </div>
+
+            <div id="admin-nomina-list" class="space-y-2.5"></div>
+          </div>
+        </section>
+      </main>
+
+      <!-- BARRA DE NAVEGACIÓN INFERIOR FIJA -->
+      <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 py-2 flex items-center justify-around shadow-[0_-4px_20px_rgba(0,0,0,0.05)]">
+        <button onclick="switchTab('home')" id="nav-btn-home" class="flex flex-col items-center gap-1 py-1 px-4 rounded-xl transition">
+          <i data-lucide="layout-grid" class="w-5 h-5"></i>
+          <span class="text-[11px] font-bold">Comisiones</span>
+        </button>
+        <button onclick="switchTab('bookings')" id="nav-btn-bookings" class="flex flex-col items-center gap-1 py-1 px-4 rounded-xl transition">
+          <i data-lucide="ticket" class="w-5 h-5"></i>
+          <span class="text-[11px] font-bold">Mis Tickets</span>
+        </button>
+        <button onclick="switchTab('admin')" id="nav-btn-admin" class="hidden flex flex-col items-center gap-1 py-1 px-4 rounded-xl transition">
+          <i data-lucide="shield" class="w-5 h-5"></i>
+          <span class="text-[11px] font-bold">Admin</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- ==================== MODAL: SOLICITUD QUINCHO / CLUB MARTES ==================== -->
+    <div id="space-modal" class="hidden fixed inset-0 z-50 max-w-md mx-auto bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center">
+      <div class="w-full bg-white rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl animate-slide-up max-h-[92vh] overflow-y-auto">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3 id="space-modal-title" class="text-base font-extrabold text-slate-900">Solicitar Espacio</h3>
+            <p id="space-modal-date" class="text-xs font-semibold text-emerald-600 capitalize"></p>
+          </div>
+          <button onclick="closeModal('space-modal')" class="p-2 rounded-full bg-slate-100 text-slate-500">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <form id="space-form" class="space-y-3">
+          <div id="sp-applicant-fields" class="space-y-2.5"></div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Motivo / Evento *</label>
+            <input type="text" id="space-motive" required placeholder="Ej: Cumpleaños familiar / Camaradería" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Cantidad estimada de asistentes *</label>
+            <input type="number" id="space-guests-count" required min="1" max="300" value="20" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
+          </div>
+
+          <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3 space-y-1.5">
+            <label class="block text-xs font-bold text-amber-900">Adjuntar Lista de Invitados (Obligatorio) *</label>
+            <input type="file" id="space-guest-file" required accept=".pdf,.xlsx,.xls,.csv,.doc,.docx,.png,.jpg,.jpeg" class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-amber-600 file:text-white hover:file:bg-amber-700" />
+            <p class="text-[10px] text-amber-700">Formatos: PDF, Excel, Word, CSV o imagen (máx. 700 KB).</p>
+          </div>
+
+          <button type="submit" class="w-full py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm shadow-lg">
+            Enviar Solicitud y Generar Ticket
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: RESERVA DEPORTE / SERVICIO ==================== -->
+    <div id="service-modal" class="hidden fixed inset-0 z-50 max-w-md mx-auto bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center">
+      <div class="w-full bg-white rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl animate-slide-up max-h-[92vh] overflow-y-auto">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3 id="service-modal-title" class="text-base font-extrabold text-slate-900">Confirmar Bloque</h3>
+            <p id="service-modal-slot" class="text-xs font-semibold text-emerald-600 capitalize"></p>
+          </div>
+          <button onclick="closeModal('service-modal')" class="p-2 rounded-full bg-slate-100 text-slate-500">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <form id="service-form" class="space-y-3">
+          <div id="sv-applicant-fields" class="space-y-2.5"></div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Observación (Opcional)</label>
+            <input type="text" id="service-note" placeholder="Ej: Corte regular / Toma de medidas / Partido" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
+          </div>
+          <button type="submit" class="w-full py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm shadow-lg">
+            Confirmar Hora y Generar Ticket
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: TICKET DE ATENCIÓN (PARA MOSTRAR FÍSICAMENTE) ==================== -->
+    <div id="ticket-modal" class="hidden fixed inset-0 z-50 max-w-md mx-auto bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-5">
+      <div class="w-full bg-white rounded-3xl overflow-hidden shadow-2xl animate-fade-in border-2 border-slate-900/10">
+        <div class="bg-slate-900 text-white p-5 text-center relative">
+          <button onclick="closeModal('ticket-modal')" class="no-print absolute right-4 top-4 p-1.5 rounded-full bg-white/10 hover:bg-white/20">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+          <div class="text-[10px] font-bold uppercase tracking-widest text-emerald-400 mb-1">Comisiones Administrativas JAL CMLR</div>
+          <div class="w-12 h-12 rounded-2xl bg-white/10 mx-auto flex items-center justify-center mb-2">
+            <i data-lucide="ticket-check" class="w-6 h-6 text-emerald-400"></i>
+          </div>
+          <h3 class="font-extrabold text-base tracking-tight">TICKET DE ATENCIÓN</h3>
+          <div class="mt-2 inline-block px-3.5 py-1 rounded-xl bg-white/10 border border-white/15">
+            <p id="ticket-id" class="text-sm font-mono font-extrabold tracking-widest text-white">#JAL-000000</p>
+          </div>
+        </div>
+
+        <div class="p-5 space-y-2.5 text-sm">
+          <div class="flex justify-between items-center py-1.5 border-b border-dashed border-slate-200">
+            <span class="text-slate-500 text-xs">Estado</span>
+            <span id="ticket-status"></span>
+          </div>
+          <div class="flex justify-between items-center">
+            <span class="text-slate-500 text-xs">Comisión / Servicio</span>
+            <span id="ticket-space" class="font-bold text-slate-900 text-right"></span>
+          </div>
+          <div class="flex justify-between items-center">
+            <span class="text-slate-500 text-xs">Fecha / Horario</span>
+            <span id="ticket-date" class="font-semibold text-slate-800 text-right capitalize text-xs"></span>
+          </div>
+          <div class="flex justify-between items-center">
+            <span class="text-slate-500 text-xs">Titular</span>
+            <span id="ticket-user" class="font-semibold text-slate-800 text-right text-xs"></span>
+          </div>
+          <div class="flex justify-between items-center">
+            <span class="text-slate-500 text-xs">RUT / Celular</span>
+            <span id="ticket-rut" class="font-mono text-[11px] font-semibold text-slate-700 text-right"></span>
+          </div>
+          <div class="flex justify-between items-center">
+            <span class="text-slate-500 text-xs">Unidad</span>
+            <span id="ticket-unit" class="font-semibold text-slate-800 text-xs"></span>
+          </div>
+          <div id="ticket-extra-row" class="hidden pt-2 border-t border-slate-100">
+            <span class="text-slate-500 text-xs block mb-1">Detalle</span>
+            <p id="ticket-extra" class="text-xs text-slate-700 bg-slate-50 p-2.5 rounded-xl"></p>
+          </div>
+          <div class="pt-2.5 border-t border-dashed border-slate-200 text-center">
+            <p class="text-[11px] font-semibold text-slate-500">Presenta este ticket en pantalla o impreso al asistir a la comisión.</p>
+          </div>
+        </div>
+
+        <div class="no-print px-5 pb-5 grid grid-cols-2 gap-2">
+          <button onclick="window.print()" class="py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition flex items-center justify-center gap-1.5">
+            <i data-lucide="printer" class="w-4 h-4"></i>
+            <span>Imprimir / PDF</span>
+          </button>
+          <button onclick="closeModal('ticket-modal')" class="py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs transition">
+            Cerrar Ticket
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: AGREGAR / EDITAR 1 PERSONAL EN NÓMINA ==================== -->
+    <div id="nomina-modal" class="hidden fixed inset-0 z-50 max-w-md mx-auto bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center">
+      <div class="w-full bg-white rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl animate-slide-up max-h-[92vh] overflow-y-auto">
+        <div class="flex items-center justify-between mb-4">
+          <h3 id="nomina-modal-title" class="text-base font-extrabold text-slate-900">Agregar a Nómina</h3>
+          <button onclick="closeModal('nomina-modal')" class="p-2 rounded-full bg-slate-100 text-slate-500">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <form id="nomina-form" class="space-y-3">
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">RUT *</label>
+              <input type="text" id="nomina-rut" required placeholder="12.345.678-9" maxlength="12" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-slate-900" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Grado *</label>
+              <select id="nomina-grado" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-slate-900"></select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Nombre completo *</label>
+            <input type="text" id="nomina-name" required placeholder="Ej: Carlos Muñoz Soto" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Celular *</label>
+              <input type="tel" id="nomina-celular" required placeholder="+56 9 1234 5678" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Unidad *</label>
+              <select id="nomina-unit" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-slate-900"></select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Rol</label>
+            <select id="nomina-role" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-slate-900">
+              <option value="usuario">Usuario (Personal habilitado)</option>
+              <option value="admin">Administrador (PIN: 1234)</option>
+            </select>
+          </div>
+          <!-- Checkboxes de comisiones -->
+          <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <label class="text-xs font-bold text-slate-700">Comisiones con acceso exclusivo</label>
+              <div class="flex gap-2">
+                <button type="button" onclick="toggleAllNominaComisiones(true)" class="text-[11px] font-bold text-emerald-600 hover:underline">Todas</button>
+                <button type="button" onclick="toggleAllNominaComisiones(false)" class="text-[11px] font-bold text-slate-500 hover:underline">Ninguna</button>
+              </div>
+            </div>
+            <div id="nomina-comisiones-checks" class="grid grid-cols-2 gap-1.5"></div>
+          </div>
+          <button type="submit" class="w-full py-3.5 rounded-2xl bg-slate-900 text-white font-bold text-sm shadow-lg">
+            Guardar en Nómina
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: CARGA MASIVA DE LISTADO POR COMISIÓN ==================== -->
+    <div id="bulk-nomina-modal" class="hidden fixed inset-0 z-50 max-w-md mx-auto bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center">
+      <div class="w-full bg-white rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl animate-slide-up max-h-[92vh] overflow-y-auto">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-base font-extrabold text-slate-900">Cargar Listado de Inscritos</h3>
+            <p class="text-xs text-slate-500">Habilita el acceso masivo a una comisión o a todas.</p>
+          </div>
+          <button onclick="closeModal('bulk-nomina-modal')" class="p-2 rounded-full bg-slate-100 text-slate-500">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <form id="bulk-nomina-form" class="space-y-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">1. ¿A qué comisión corresponde este listado? *</label>
+            <select id="bulk-comision-select" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900"></select>
+          </div>
+
+          <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2">
+            <label class="block text-xs font-bold text-slate-700">2. Subir archivo CSV / TXT (Opcional)</label>
+            <input type="file" id="bulk-file-input" accept=".csv,.txt" onchange="handleBulkFileLoad(event)" class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-slate-900 file:text-white" />
+            <p class="text-[10px] text-slate-500">También puedes pegar directamente el listado desde Excel en el cuadro de abajo.</p>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">3. Listado de personal (uno por línea) *</label>
+            <textarea
+              id="bulk-text-input"
+              rows="5"
+              required
+              placeholder="Formato: RUT; Grado; Nombre; Celular; Unidad&#10;Ejemplo:&#10;16.234.567-K; CB1; Pedro Gómez; +56988887777; CEDOC&#10;15.432.198-5"
+              class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-slate-900"
+            ></textarea>
+            <p class="text-[10px] text-slate-500 mt-1">
+              Si el RUT ya existe en nómina, <strong>se suma esta comisión</strong> sin borrar las que ya tenía. Si solo pegas el RUT, lo creará listo para completar datos.
+            </p>
+          </div>
+
+          <button type="submit" class="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-lg">
+            Procesar y Habilitar Listado
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: CONFIRMACIÓN (SIN confirm()) ==================== -->
+    <div id="confirm-modal" class="hidden fixed inset-0 z-[60] max-w-md mx-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-5">
+      <div class="w-full bg-white rounded-3xl p-5 shadow-2xl animate-fade-in space-y-4">
+        <div class="flex items-start gap-3">
+          <div class="p-2.5 rounded-2xl bg-rose-50 text-rose-600 shrink-0">
+            <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h4 id="confirm-title" class="font-extrabold text-slate-900 text-sm">Confirmar acción</h4>
+            <p id="confirm-message" class="text-xs text-slate-500 mt-1"></p>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="closeModal('confirm-modal')" class="py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs">Cancelar</button>
+          <button id="confirm-ok-btn" class="py-2.5 rounded-xl bg-rose-600 text-white font-bold text-xs">Confirmar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: EDITAR MINUTA SEMANAL DEL RANCHO ==================== -->
+    <div id="menu-modal" class="hidden fixed inset-0 z-50 max-w-md mx-auto bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center">
+      <div class="w-full bg-white rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl animate-slide-up max-h-[92vh] overflow-y-auto">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-base font-extrabold text-slate-900">Minuta Semanal del Rancho</h3>
+            <p class="text-xs text-slate-500">Define el menú que verán los usuarios de lunes a viernes.</p>
+          </div>
+          <button onclick="closeModal('menu-modal')" class="p-2 rounded-full bg-slate-100 text-slate-500">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <form id="menu-form" class="space-y-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Lunes</label>
+            <input type="text" id="menu-input-1" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-slate-900" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Martes</label>
+            <input type="text" id="menu-input-2" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-slate-900" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Miércoles</label>
+            <input type="text" id="menu-input-3" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-slate-900" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Jueves</label>
+            <input type="text" id="menu-input-4" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-slate-900" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Viernes</label>
+            <input type="text" id="menu-input-5" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-slate-900" />
+          </div>
+          <button type="submit" class="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-lg">
+            Guardar y Publicar Minuta
+          </button>
+        </form>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ==================== LÓGICA DE LA APLICACIÓN + FIREBASE ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore, collection, doc, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot, getDocs
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // ==================== CONFIGURACIÓN FIREBASE (PROYECTO jal-cmlr) ====================
+    const firebaseConfig = {
+      apiKey: "AIzaSyDygnHxn5V6BOen3h1jfRkYLn1au90eROs",
+      authDomain: "jal-cmlr.firebaseapp.com",
+      projectId: "jal-cmlr",
+      storageBucket: "jal-cmlr.firebasestorage.app",
+      messagingSenderId: "941033225990",
+      appId: "1:941033225990:web:b193aa8e01b8d131d6a887"
+    };
+
+    // ==================== CATÁLOGOS INSTITUCIONALES ====================
+    const GRADOS = ['SOM', 'SOF', 'SG1', 'SG2', 'CB1', 'CB2', 'CBO', 'SLC', 'CRL', 'TCL', 'MAY', 'CAP', 'TTE', 'STE', 'PAC', 'Civil'];
+    const UNIDADES = ['JAL CMLR', 'CEDOC', 'DIVDOC', 'ESCUELA DE IDIOMAS', 'ESCUELA DE LOS SERVICIOS', 'ACAGUE', 'ACAPOMIL'];
+
+    const COMISIONES = [
+      { id: 'rancho', name: 'Rancho / Almuerzo' },
+      { id: 'quincho_jal', name: 'Quincho JAL' },
+      { id: 'quincho_padre_hurtado', name: 'Quincho Padre Hurtado' },
+      { id: 'club_martes', name: 'Sala Club Martes' },
+      { id: 'cancha_futbol', name: 'Cancha de Fútbol' },
+      { id: 'cancha_tenis', name: 'Cancha de Tenis' },
+      { id: 'tatami', name: 'Tatami' },
+      { id: 'peluqueria', name: 'Peluquería' },
+      { id: 'sastreria', name: 'Sastrería' }
+    ];
+    const ALL_COMISION_IDS = COMISIONES.map(c => c.id);
+
+    const SPACES = {
+      quincho_jal: { id: 'quincho_jal', name: 'Quincho JAL' },
+      quincho_padre_hurtado: { id: 'quincho_padre_hurtado', name: 'Quincho Padre Hurtado' },
+      club_martes: { id: 'club_martes', name: 'Sala de Eventos Club Martes' }
+    };
+
+    // Horarios exactos solicitados (en minutos desde medianoche)
+    const SERVICES = {
+      cancha_futbol: { id: 'cancha_futbol', name: 'Cancha de Fútbol', startMin: 8 * 60, endMin: 19 * 60, stepMin: 60, label: '08:00 a 19:00 (bloques 1h)' },
+      cancha_tenis:  { id: 'cancha_tenis',  name: 'Cancha de Tenis',  startMin: 8 * 60, endMin: 19 * 60, stepMin: 60, label: '08:00 a 19:00 (bloques 1h)' },
+      tatami:        { id: 'tatami',        name: 'Tatami',           startMin: 8 * 60, endMin: 19 * 60, stepMin: 60, label: '08:00 a 19:00 (bloques 1h)' },
+      peluqueria:    { id: 'peluqueria',    name: 'Peluquería',       startMin: 8 * 60, endMin: 16 * 60, stepMin: 30, label: '08:00 a 16:00 (bloques 30m)' },
+      sastreria:     { id: 'sastreria',     name: 'Sastrería',        startMin: 8 * 60, endMin: 16 * 60 + 50, stepMin: 30, label: '08:00 a 16:50 (bloques 30m)' }
+    };
+
+    // ==================== ESTADO GLOBAL ====================
+    let db = null;
+    let useLocalFallback = false;
+    let ranchoChartInstance = null;
+
+    const state = {
+      currentUser: null,
+      activeTab: 'home',
+      adminSubtab: 'rancho',
+      activeSpaceId: null,
+      calendarDate: new Date(),
+      selectedSpaceDate: null,
+      activeServiceId: null,
+      selectedServiceDate: null,
+      selectedServiceSlot: null,
+      nomina: [],
+      spaceBookings: [],
+      serviceBookings: [],
+      ranchoBookings: [],
+      ranchoMenus: {}
+    };
+
+    const WEEKDAY_NAMES = {
+      1: 'Lunes',
+      2: 'Martes',
+      3: 'Miércoles',
+      4: 'Jueves',
+      5: 'Viernes'
+    };
+
+    function getDefaultRanchoMenus() {
+      return {
+        1: 'Ensalada mixta • Pollo arvejado con arroz graneado • Fruta de estación y jugo',
+        2: 'Tomate a la chilena • Carbonada tradicional de vacuno • Jalea con fruta y jugo',
+        3: 'Ensalada de lechuga y apio • Tallarines con salsa boloñesa • Compota y jugo',
+        4: 'Ensalada de betarraga • Legumbres del día (porotos o lentejas) • Postre de leche y jugo',
+        5: 'Ensalada surtida • Pescado al horno con puré de papas • Fruta de estación y jugo'
+      };
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const styles = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        info: 'bg-slate-900 text-white'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-2xl shadow-lg text-xs font-bold flex items-center justify-between gap-2 animate-fade-in ${styles[type] || styles.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 3200);
+    }
+
+    function openConfirmModal(title, message, onConfirm) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      const btn = document.getElementById('confirm-ok-btn');
+      const newBtn = btn.cloneNode(true);
+      btn.parentNode.replaceChild(newBtn, btn);
+      newBtn.addEventListener('click', () => {
+        closeModal('confirm-modal');
+        onConfirm();
+      });
+      document.getElementById('confirm-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    window.closeModal = function(id) {
+      document.getElementById(id).classList.add('hidden');
+    };
+
+    function cleanRut(rut) {
+      return String(rut || '').replace(/[^0-9kK]/g, '').toUpperCase();
+    }
+
+    function formatRut(rut) {
+      const c = cleanRut(rut);
+      if (c.length < 2) return c;
+      const body = c.slice(0, -1);
+      const dv = c.slice(-1);
+      return body.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + '-' + dv;
+    }
+
+    function validateRut(rut) {
+      const c = cleanRut(rut);
+      if (c.length < 7) return false;
+      // Permitir RUTs de demo explícitos
+      if (['111111111', '222222222'].includes(c)) return true;
+      const body = c.slice(0, -1);
+      const dv = c.slice(-1);
+      let sum = 0, mult = 2;
+      for (let i = body.length - 1; i >= 0; i--) {
+        sum += parseInt(body[i], 10) * mult;
+        mult = mult === 7 ? 2 : mult + 1;
+      }
+      const res = 11 - (sum % 11);
+      const expected = res === 11 ? '0' : res === 10 ? 'K' : String(res);
+      return dv === expected;
+    }
+
+    function addDaysStr(offsetDays) {
+      const d = new Date();
+      d.setHours(12, 0, 0, 0);
+      d.setDate(d.getDate() + offsetDays);
+      return d.toISOString().split('T')[0];
+    }
+
+    function formatDateHuman(dateStr) {
+      if (!dateStr) return '-';
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const dt = new Date(y, m - 1, d);
+      return dt.toLocaleDateString('es-CL', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+    }
+
+    function minsToHHMM(mins) {
+      const h = Math.floor(mins / 60);
+      const m = mins % 60;
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    }
+
+    function getStatusBadgeHtml(estado) {
+      if (estado === 'aprobado') return '<span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold uppercase">Confirmado</span>';
+      if (estado === 'rechazado') return '<span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold uppercase">Rechazado</span>';
+      return '<span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold uppercase">Pendiente</span>';
+    }
+
+    function userHasCommission(user, comisionId) {
+      if (!user) return false;
+      if (user.rol === 'admin') return true;
+      if (!Array.isArray(user.comisiones)) return false;
+      return user.comisiones.includes(comisionId);
+    }
+
+    // ==================== PERSISTENCIA LOCAL FALLBACK ====================
+    function saveLocalState() {
+      if (!useLocalFallback) return;
+      try {
+        localStorage.setItem('jal_cmlr_nomina', JSON.stringify(state.nomina));
+        localStorage.setItem('jal_cmlr_spaces', JSON.stringify(state.spaceBookings));
+        localStorage.setItem('jal_cmlr_services', JSON.stringify(state.serviceBookings));
+        localStorage.setItem('jal_cmlr_rancho', JSON.stringify(state.ranchoBookings));
+        localStorage.setItem('jal_cmlr_menus', JSON.stringify(state.ranchoMenus));
+      } catch (e) { console.warn(e); }
+    }
+
+    function loadLocalOrSeed() {
+      const savedNomina = localStorage.getItem('jal_cmlr_nomina');
+      if (savedNomina) {
+        state.nomina = JSON.parse(savedNomina);
+        state.spaceBookings = JSON.parse(localStorage.getItem('jal_cmlr_spaces') || '[]');
+        state.serviceBookings = JSON.parse(localStorage.getItem('jal_cmlr_services') || '[]');
+        state.ranchoBookings = JSON.parse(localStorage.getItem('jal_cmlr_rancho') || '[]');
+        state.ranchoMenus = JSON.parse(localStorage.getItem('jal_cmlr_menus') || 'null') || getDefaultRanchoMenus();
+      } else {
+        state.nomina = getDefaultNomina();
+        state.ranchoBookings = getDefaultRancho();
+        state.ranchoMenus = getDefaultRanchoMenus();
+        saveLocalState();
+      }
+    }
+
+    function getDefaultNomina() {
+      return [
+        { id: '111111111', rut: '11.111.111-1', rutClean: '111111111', grado: 'MAY', nombre: 'Roberto Silva Paredes', celular: '+56 9 9123 4567', unidad: 'JAL CMLR', rol: 'admin', pin: '1234', comisiones: [...ALL_COMISION_IDS], activo: true },
+        { id: '222222222', rut: '22.222.222-2', rutClean: '222222222', grado: 'SG2', nombre: 'Juan Pérez Morales', celular: '+56 9 8765 4321', unidad: 'CEDOC', rol: 'usuario', comisiones: [...ALL_COMISION_IDS], activo: true },
+        { id: '154321985', rut: '15.432.198-5', rutClean: '154321985', grado: 'CB1', nombre: 'Camila Rojas Díaz', celular: '+56 9 7654 3210', unidad: 'ESCUELA DE LOS SERVICIOS', rol: 'usuario', comisiones: ['peluqueria', 'rancho'], activo: true }
+      ];
+    }
+
+    function getDefaultRancho() {
+      const tomorrow = addDaysStr(1);
+      return [
+        { id: 'seed_rn_1', fecha: tomorrow, grado: 'SG2', nombre: 'Juan Pérez Morales', rut: '22.222.222-2', rutClean: '222222222', celular: '+56 9 8765 4321', unidad: 'CEDOC', estado: 'aprobado', createdAt: Date.now() },
+        { id: 'seed_rn_2', fecha: tomorrow, grado: 'CB1', nombre: 'Camila Rojas Díaz', rut: '15.432.198-5', rutClean: '154321985', celular: '+56 9 7654 3210', unidad: 'ESCUELA DE LOS SERVICIOS', estado: 'aprobado', createdAt: Date.now() }
+      ];
+    }
+
+    // ==================== INICIALIZACIÓN FIREBASE ====================
+    async function initApp() {
+      state.ranchoMenus = getDefaultRanchoMenus();
+      populateSelects();
+      buildApplicantFields('sp-applicant-fields', 'sp');
+      buildApplicantFields('sv-applicant-fields', 'sv');
+      buildApplicantFields('rn-applicant-fields', 'rn');
+
+      try {
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        db = getFirestore(app);
+        await signInAnonymously(auth);
+
+        // Sembrar nómina inicial si la colección está vacía
+        const nomSnap = await getDocs(collection(db, 'nomina_habilitada'));
+        if (nomSnap.empty) {
+          for (const u of getDefaultNomina()) {
+            await setDoc(doc(db, 'nomina_habilitada', u.id), u);
+          }
+          for (const r of getDefaultRancho()) {
+            await setDoc(doc(db, 'rancho_almuerzos', r.id), r);
+          }
+        }
+
+        attachRealtimeListeners();
+        document.getElementById('connection-dot').className = 'w-1.5 h-1.5 rounded-full bg-emerald-400';
+        document.getElementById('connection-label').textContent = 'Firebase en tiempo real';
+      } catch (err) {
+        console.warn('Usando almacenamiento local (Firebase no disponible):', err);
+        useLocalFallback = true;
+        loadLocalOrSeed();
+        document.getElementById('connection-dot').className = 'w-1.5 h-1.5 rounded-full bg-amber-400';
+        document.getElementById('connection-label').textContent = 'Modo local (sin conexión)';
+      }
+
+      document.getElementById('loading-screen').classList.add('hidden');
+      document.getElementById('login-screen').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function attachRealtimeListeners() {
+      onSnapshot(collection(db, 'nomina_habilitada'), (snap) => {
+        state.nomina = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        if (state.currentUser) {
+          const updated = state.nomina.find(u => u.rutClean === state.currentUser.rutClean);
+          if (updated) state.currentUser = updated;
+          applyUserCommissionVisibility();
+        }
+        refreshActiveView();
+      }, (err) => console.error('Error nomina:', err));
+
+      onSnapshot(collection(db, 'solicitudes_espacios'), (snap) => {
+        state.spaceBookings = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        refreshActiveView();
+      }, (err) => console.error('Error espacios:', err));
+
+      onSnapshot(collection(db, 'reservas_servicios'), (snap) => {
+        state.serviceBookings = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        refreshActiveView();
+      }, (err) => console.error('Error servicios:', err));
+
+      onSnapshot(collection(db, 'rancho_almuerzos'), (snap) => {
+        state.ranchoBookings = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        refreshActiveView();
+      }, (err) => console.error('Error rancho:', err));
+
+      onSnapshot(doc(db, 'configuracion', 'rancho_menus'), (snap) => {
+        if (snap.exists()) {
+          state.ranchoMenus = { ...getDefaultRanchoMenus(), ...snap.data() };
+          refreshActiveView();
+        }
+      }, (err) => console.error('Error menus:', err));
+    }
+
+    function populateSelects() {
+      document.getElementById('nomina-grado').innerHTML = GRADOS.map(g => `<option value="${g}">${g}</option>`).join('');
+      document.getElementById('nomina-unit').innerHTML = UNIDADES.filter(u => u !== 'Otra').map(u => `<option value="${u}">${u}</option>`).join('');
+
+      document.getElementById('nomina-comision-filter').innerHTML =
+        '<option value="todas">Filtrar listado por comisión: Todas</option>' +
+        COMISIONES.map(c => `<option value="${c.id}">Inscritos en: ${c.name}</option>`).join('');
+
+      document.getElementById('bulk-comision-select').innerHTML =
+        '<option value="todas">Todas las comisiones (Acceso completo)</option>' +
+        COMISIONES.map(c => `<option value="${c.id}">Solo: ${c.name}</option>`).join('');
+
+      document.getElementById('nomina-comisiones-checks').innerHTML = COMISIONES.map(c => `
+        <label class="flex items-center gap-1.5 bg-white px-2.5 py-2 rounded-xl border border-slate-200 text-[11px] font-semibold text-slate-700 cursor-pointer">
+          <input type="checkbox" name="nomina-comision" value="${c.id}" class="rounded text-slate-900 focus:ring-slate-900" checked />
+          <span class="truncate">${c.name}</span>
+        </label>
+      `).join('');
+
+      document.getElementById('admin-service-filter').innerHTML =
+        '<option value="todos">Todos los servicios</option>' +
+        Object.values(SERVICES).map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+
+      document.getElementById('admin-rancho-unit-filter').innerHTML =
+        '<option value="todas">Todas las unidades</option>' +
+        UNIDADES.filter(u => u !== 'Otra').map(u => `<option value="${u}">${u}</option>`).join('');
+    }
+
+    // ==================== CAMPOS OBLIGATORIOS DEL SOLICITANTE ====================
+    function buildApplicantFields(containerId, prefix) {
+      document.getElementById(containerId).innerHTML = `
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Grado *</label>
+            <select id="${prefix}-grado" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-900">
+              ${GRADOS.map(g => `<option value="${g}">${g}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">RUT *</label>
+            <input type="text" id="${prefix}-rut" required readonly class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-100 text-sm font-mono text-slate-700" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Nombre completo *</label>
+          <input type="text" id="${prefix}-nombre" required placeholder="Nombre y apellidos" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Celular *</label>
+            <input type="tel" id="${prefix}-celular" required placeholder="+56 9 ..." class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Unidad *</label>
+            <select id="${prefix}-unidad" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-900">
+              ${UNIDADES.filter(u => u !== 'Otra').map(u => `<option value="${u}">${u}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+      `;
+    }
+
+    function fillApplicantFields(prefix) {
+      const u = state.currentUser;
+      if (!u) return;
+      document.getElementById(`${prefix}-grado`).value = GRADOS.includes(u.grado) ? u.grado : GRADOS[0];
+      document.getElementById(`${prefix}-rut`).value = u.rut || '';
+      document.getElementById(`${prefix}-nombre`).value = u.nombre || '';
+      document.getElementById(`${prefix}-celular`).value = u.celular || '';
+      document.getElementById(`${prefix}-unidad`).value = UNIDADES.includes(u.unidad) ? u.unidad : UNIDADES[0];
+    }
+
+    function readApplicantFields(prefix) {
+      const grado = document.getElementById(`${prefix}-grado`).value;
+      const rut = document.getElementById(`${prefix}-rut`).value.trim();
+      const nombre = document.getElementById(`${prefix}-nombre`).value.trim();
+      const celular = document.getElementById(`${prefix}-celular`).value.trim();
+      const unidad = document.getElementById(`${prefix}-unidad`).value;
+      if (!grado || !rut || !nombre || !celular || !unidad) {
+        showToast('Completa todos los datos obligatorios del solicitante.', 'error');
+        return null;
+      }
+      return { grado, rut, rutClean: cleanRut(rut), nombre, celular, unidad };
+    }
+
+    // ==================== LOGIN Y SESIÓN ====================
+    const loginRutInput = document.getElementById('login-rut');
+    loginRutInput.addEventListener('input', (e) => {
+      e.target.value = formatRut(e.target.value);
+      const rc = cleanRut(e.target.value);
+      const found = state.nomina.find(u => u.rutClean === rc);
+      const pinWrapper = document.getElementById('admin-pin-wrapper');
+      if (found && found.rol === 'admin') {
+        pinWrapper.classList.remove('hidden');
+      } else {
+        pinWrapper.classList.add('hidden');
+        document.getElementById('login-pin').value = '';
+      }
+    });
+
+    window.quickLogin = function(rut, pin = '') {
+      loginRutInput.value = rut;
+      loginRutInput.dispatchEvent(new Event('input'));
+      if (pin) document.getElementById('login-pin').value = pin;
+      document.getElementById('login-form').requestSubmit();
+    };
+
+    document.getElementById('login-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const rawRut = loginRutInput.value.trim();
+      if (!validateRut(rawRut)) return showToast('El RUT ingresado no es válido.', 'error');
+
+      const rc = cleanRut(rawRut);
+      const user = state.nomina.find(u => u.rutClean === rc && u.activo !== false);
+      if (!user) {
+        return showToast('RUT no registrado en nómina. Consulta al administrador.', 'error');
+      }
+
+      if (user.rol === 'admin') {
+        const pin = document.getElementById('login-pin').value.trim();
+        if (pin !== (user.pin || '1234')) {
+          document.getElementById('admin-pin-wrapper').classList.remove('hidden');
+          return showToast('PIN de administrador incorrecto.', 'error');
+        }
+      }
+
+      state.currentUser = user;
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('main-app').classList.remove('hidden');
+      document.getElementById('nav-btn-admin').classList.toggle('hidden', user.rol !== 'admin');
+
+      updateUserHeaderCard();
+      switchTab('home');
+      showToast(`Bienvenido, ${user.grado} ${user.nombre}`, 'success');
+    });
+
+    window.logout = function() {
+      state.currentUser = null;
+      document.getElementById('main-app').classList.add('hidden');
+      document.getElementById('login-screen').classList.remove('hidden');
+      document.getElementById('login-form').reset();
+      document.getElementById('admin-pin-wrapper').classList.add('hidden');
+    };
+
+    function updateUserHeaderCard() {
+      const u = state.currentUser;
+      if (!u) return;
+      document.getElementById('home-user-name').textContent = `${u.grado || ''} ${u.nombre}`.trim();
+      document.getElementById('home-user-meta').textContent = `${u.rut} • ${u.unidad || 'Sin unidad'}`;
+      const badge = document.getElementById('home-user-role-badge');
+      if (u.rol === 'admin') {
+        badge.textContent = 'Administrador JAL CMLR';
+        badge.className = 'inline-block px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/30 text-amber-300 text-[10px] font-bold uppercase tracking-wider mb-2';
+      } else {
+        badge.textContent = 'Personal Habilitado';
+        badge.className = 'inline-block px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-[10px] font-bold uppercase tracking-wider mb-2';
+      }
+      applyUserCommissionVisibility();
+    }
+
+    // Muestra ÚNICAMENTE las comisiones donde el usuario está inscrito
+    function applyUserCommissionVisibility() {
+      const u = state.currentUser;
+      if (!u) return;
+
+      let enabledCount = 0;
+      const restrictedNames = [];
+
+      document.querySelectorAll('.comision-card').forEach(card => {
+        const comId = card.dataset.comision;
+        const allowed = userHasCommission(u, comId);
+        if (allowed) {
+          card.classList.remove('hidden');
+          enabledCount++;
+        } else {
+          card.classList.add('hidden');
+          const found = COMISIONES.find(c => c.id === comId);
+          if (found) restrictedNames.push(found.name);
+        }
+      });
+
+      // Ocultar encabezados de grupo si no tiene ninguna tarjeta visible en ese grupo
+      const hasRancho = userHasCommission(u, 'rancho');
+      const hasEspacios = ['quincho_jal', 'quincho_padre_hurtado', 'club_martes'].some(id => userHasCommission(u, id));
+      const hasServicios = Object.keys(SERVICES).some(id => userHasCommission(u, id));
+
+      document.getElementById('group-rancho').classList.toggle('hidden', !hasRancho);
+      document.getElementById('group-espacios').classList.toggle('hidden', !hasEspacios);
+      document.getElementById('group-servicios').classList.toggle('hidden', !hasServicios);
+      document.getElementById('home-no-comisiones').classList.toggle('hidden', enabledCount > 0);
+      document.getElementById('home-comisiones-count').textContent = `${enabledCount} / ${COMISIONES.length}`;
+
+      const restrictedBox = document.getElementById('home-restricted-box');
+      if (restrictedNames.length > 0 && u.rol !== 'admin') {
+        restrictedBox.classList.remove('hidden');
+        document.getElementById('home-restricted-list').innerHTML = restrictedNames
+          .map(name => `<span class="px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-[10px] font-semibold text-slate-400">${name}</span>`)
+          .join('');
+      } else {
+        restrictedBox.classList.add('hidden');
+      }
+      lucide.createIcons();
+    }
+
+    // ==================== NAVEGACIÓN PRINCIPAL ====================
+    function hideAllMainViews() {
+      ['tab-home', 'tab-bookings', 'tab-admin', 'view-space', 'view-service', 'view-rancho'].forEach(id => {
+        document.getElementById(id).classList.add('hidden');
+      });
+      document.getElementById('header-back-btn').classList.add('hidden');
+    }
+
+    window.switchTab = function(tab) {
+      state.activeTab = tab;
+      hideAllMainViews();
+
+      ['home', 'bookings', 'admin'].forEach(t => {
+        const btn = document.getElementById(`nav-btn-${t}`);
+        if (!btn) return;
+        btn.className = t === tab
+          ? 'flex flex-col items-center gap-1 py-1 px-4 rounded-xl text-slate-900 bg-slate-100 transition'
+          : 'flex flex-col items-center gap-1 py-1 px-4 rounded-xl text-slate-400 hover:text-slate-700 transition';
+      });
+      if (state.currentUser?.rol !== 'admin') {
+        document.getElementById('nav-btn-admin').classList.add('hidden');
+      }
+
+      if (tab === 'home') {
+        document.getElementById('header-title').textContent = 'JAL CMLR';
+        document.getElementById('tab-home').classList.remove('hidden');
+        updateUserHeaderCard();
+      } else if (tab === 'bookings') {
+        document.getElementById('header-title').textContent = 'Mis Tickets';
+        document.getElementById('tab-bookings').classList.remove('hidden');
+        renderMyBookings();
+      } else if (tab === 'admin') {
+        document.getElementById('header-title').textContent = 'Panel Administrador';
+        document.getElementById('tab-admin').classList.remove('hidden');
+        if (!document.getElementById('admin-rancho-date').value) {
+          document.getElementById('admin-rancho-date').value = addDaysStr(1);
+        }
+        if (!document.getElementById('admin-service-date').value) {
+          document.getElementById('admin-service-date').value = addDaysStr(0);
+        }
+        switchAdminSubtab(state.adminSubtab || 'rancho');
+      }
+      lucide.createIcons();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    function refreshActiveView() {
+      if (!state.currentUser) return;
+      if (!document.getElementById('view-space').classList.contains('hidden')) renderCalendar();
+      if (!document.getElementById('view-service').classList.contains('hidden')) renderServiceSlots();
+      if (!document.getElementById('view-rancho').classList.contains('hidden')) renderRanchoViewState();
+      if (!document.getElementById('tab-bookings').classList.contains('hidden')) renderMyBookings();
+      if (!document.getElementById('tab-admin').classList.contains('hidden')) {
+        if (state.adminSubtab === 'rancho') renderAdminRancho();
+        if (state.adminSubtab === 'espacios') renderAdminEspacios();
+        if (state.adminSubtab === 'servicios') renderAdminServicios();
+        if (state.adminSubtab === 'nomina') renderAdminNomina();
+      }
+    }
+
+    // ==================== MÓDULO A: QUINCHOS Y CLUB MARTES ====================
+    window.openSpaceBooking = function(spaceId) {
+      if (!userHasCommission(state.currentUser, spaceId)) {
+        return showToast(`Acceso exclusivo: no estás inscrito en ${SPACES[spaceId].name}.`, 'error');
+      }
+      state.activeSpaceId = spaceId;
+      state.calendarDate = new Date();
+      hideAllMainViews();
+      document.getElementById('header-title').textContent = SPACES[spaceId].name;
+      document.getElementById('header-back-btn').classList.remove('hidden');
+      document.getElementById('view-space').classList.remove('hidden');
+      renderCalendar();
+      lucide.createIcons();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    window.changeCalendarMonth = function(delta) {
+      state.calendarDate.setMonth(state.calendarDate.getMonth() + delta);
+      renderCalendar();
+    };
+
+    function renderCalendar() {
+      const y = state.calendarDate.getFullYear();
+      const m = state.calendarDate.getMonth();
+      const label = new Date(y, m, 1).toLocaleDateString('es-CL', { month: 'long', year: 'numeric' });
+      document.getElementById('calendar-month-label').textContent = label;
+
+      const firstDay = new Date(y, m, 1).getDay();
+      const offset = firstDay === 0 ? 6 : firstDay - 1;
+      const daysInMonth = new Date(y, m + 1, 0).getDate();
+      const todayStr = addDaysStr(0);
+
+      let html = '';
+      for (let i = 0; i < offset; i++) html += '<div></div>';
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const dateStr = `${y}-${String(m + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const isPast = dateStr < todayStr;
+        const booking = state.spaceBookings.find(
+          b => b.espacioId === state.activeSpaceId && b.fecha === dateStr && b.estado !== 'rechazado'
+        );
+
+        let cls = 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-500 hover:text-white cursor-pointer';
+        let disabled = false;
+
+        if (isPast) {
+          cls = 'bg-slate-50 text-slate-300 border-transparent cursor-not-allowed';
+          disabled = true;
+        } else if (booking) {
+          if (booking.estado === 'aprobado') {
+            cls = 'bg-rose-500 text-white border-rose-500 cursor-not-allowed';
+          } else {
+            cls = 'bg-amber-400 text-amber-950 border-amber-400 cursor-not-allowed';
+          }
+          disabled = true;
+        }
+
+        html += `
+          <button type="button" ${disabled ? 'disabled' : `onclick="openSpaceModal('${dateStr}')"`}
+            class="aspect-square rounded-xl border text-xs font-bold flex items-center justify-center transition ${cls}">
+            ${day}
+          </button>
+        `;
+      }
+      document.getElementById('calendar-grid').innerHTML = html;
+    }
+
+    window.openSpaceModal = function(dateStr) {
+      state.selectedSpaceDate = dateStr;
+      document.getElementById('space-modal-title').textContent = SPACES[state.activeSpaceId].name;
+      document.getElementById('space-modal-date').textContent = formatDateHuman(dateStr);
+      document.getElementById('space-form').reset();
+      fillApplicantFields('sp');
+      document.getElementById('space-modal').classList.remove('hidden');
+      lucide.createIcons();
+    };
+
+    document.getElementById('space-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const applicant = readApplicantFields('sp');
+      if (!applicant) return;
+
+      const fileInput = document.getElementById('space-guest-file');
+      const file = fileInput.files[0];
+      if (!file) return showToast('Debes adjuntar obligatoriamente la Lista de Invitados.', 'error');
+      if (file.size > 700 * 1024) return showToast('El archivo supera los 700 KB. Comprímelo o usa PDF/CSV liviano.', 'error');
+
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const payload = {
+          espacioId: state.activeSpaceId,
+          espacioNombre: SPACES[state.activeSpaceId].name,
+          fecha: state.selectedSpaceDate,
+          ...applicant,
+          motivo: document.getElementById('space-motive').value.trim(),
+          asistentes: parseInt(document.getElementById('space-guests-count').value, 10) || 1,
+          listaInvitadosNombre: file.name,
+          listaInvitadosData: reader.result,
+          estado: 'pendiente',
+          createdAt: Date.now()
         };
-        document.getElementById('tab-socios').onclick = () => {
-            document.getElementById('view-socios').classList.remove('hidden');
-            document.getElementById('view-calendario').classList.add('hidden');
-            document.getElementById('tab-socios').classList.add('text-blue-700', 'border-b-2', 'border-blue-700');
-            document.getElementById('tab-calendario').classList.remove('text-blue-700', 'border-b-2', 'border-blue-700', 'text-slate-500');
-            document.getElementById('tab-calendario').classList.add('text-slate-500');
-            renderSocios();
-        };
 
-        // Renderizar Calendario
-        function renderCalendario() {
-            const grid = document.getElementById('calendar-grid');
-            grid.innerHTML = '';
-            for(let i = 1; i <= 31; i++) {
-                const diaDiv = document.createElement('div');
-                diaDiv.className = 'border border-slate-200 rounded p-2 h-24 flex flex-col cursor-pointer hover:bg-blue-50 transition-colors bg-white shadow-sm';
-                
-                const header = document.createElement('div');
-                header.className = 'font-bold text-slate-400 text-right text-sm mb-1';
-                header.innerText = i;
-                diaDiv.appendChild(header);
-                
-                if(reservas[i]) {
-                    const res = document.createElement('div');
-                    res.className = `text-xs p-1.5 rounded text-white font-semibold shadow-sm truncate ${reservas[i].tipo === 'interno' ? 'bg-green-500' : 'bg-blue-500'}`;
-                    res.innerText = reservas[i].nombre;
-                    diaDiv.appendChild(res);
-                }
-                
-                diaDiv.onclick = () => reservarDia(i);
-                grid.appendChild(diaDiv);
-            }
+        try {
+          let newId = `sp_${Date.now()}`;
+          if (useLocalFallback) {
+            state.spaceBookings.push({ id: newId, ...payload });
+            saveLocalState();
+          } else {
+            const ref = await addDoc(collection(db, 'solicitudes_espacios'), payload);
+            newId = ref.id;
+          }
+          closeModal('space-modal');
+          renderCalendar();
+          showToast('Solicitud enviada. Presenta este ticket.', 'success');
+          openTicketModal({ id: newId, ...payload, tipo: 'espacio' });
+        } catch (err) {
+          console.error(err);
+          showToast('Error al guardar la solicitud.', 'error');
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+
+    // ==================== MÓDULO B: DEPORTES Y SERVICIOS ====================
+    window.openServiceBooking = function(serviceId) {
+      if (!userHasCommission(state.currentUser, serviceId)) {
+        return showToast(`Acceso exclusivo: no estás inscrito en ${SERVICES[serviceId].name}.`, 'error');
+      }
+      state.activeServiceId = serviceId;
+      state.selectedServiceDate = addDaysStr(0);
+      hideAllMainViews();
+      document.getElementById('header-title').textContent = SERVICES[serviceId].name;
+      document.getElementById('service-hours-hint').textContent = SERVICES[serviceId].label;
+      document.getElementById('header-back-btn').classList.remove('hidden');
+      document.getElementById('view-service').classList.remove('hidden');
+
+      const dateInput = document.getElementById('service-date-input');
+      dateInput.min = addDaysStr(0);
+      dateInput.value = state.selectedServiceDate;
+      renderServiceSlots();
+      lucide.createIcons();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    window.onServiceDateChange = function() {
+      state.selectedServiceDate = document.getElementById('service-date-input').value || addDaysStr(0);
+      renderServiceSlots();
+    };
+
+    function renderServiceSlots() {
+      const svc = SERVICES[state.activeServiceId];
+      if (!svc) return;
+
+      const slots = [];
+      for (let m = svc.startMin; m < svc.endMin; m += svc.stepMin) {
+        const endM = Math.min(m + svc.stepMin, svc.endMin);
+        slots.push(`${minsToHHMM(m)} - ${minsToHHMM(endM)}`);
+      }
+
+      const taken = state.serviceBookings
+        .filter(b => b.serviceId === svc.id && b.fecha === state.selectedServiceDate && b.estado !== 'rechazado')
+        .map(b => b.bloque);
+
+      document.getElementById('service-slots-grid').innerHTML = slots.map(slot => {
+        const isTaken = taken.includes(slot);
+        return `
+          <button type="button" ${isTaken ? 'disabled' : `onclick="openServiceModal('${slot}')"`}
+            class="py-3 px-2 rounded-2xl border text-[11px] font-bold transition text-center ${
+              isTaken
+                ? 'bg-rose-50 border-rose-200 text-rose-400 line-through cursor-not-allowed'
+                : 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-600 hover:text-white active:scale-95'
+            }">
+            ${slot}
+          </button>
+        `;
+      }).join('');
+    }
+
+    window.openServiceModal = function(slot) {
+      state.selectedServiceSlot = slot;
+      document.getElementById('service-modal-title').textContent = SERVICES[state.activeServiceId].name;
+      document.getElementById('service-modal-slot').textContent = `${formatDateHuman(state.selectedServiceDate)} • ${slot}`;
+      document.getElementById('service-form').reset();
+      fillApplicantFields('sv');
+      document.getElementById('service-modal').classList.remove('hidden');
+      lucide.createIcons();
+    };
+
+    document.getElementById('service-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const applicant = readApplicantFields('sv');
+      if (!applicant) return;
+
+      const payload = {
+        serviceId: state.activeServiceId,
+        serviceNombre: SERVICES[state.activeServiceId].name,
+        fecha: state.selectedServiceDate,
+        bloque: state.selectedServiceSlot,
+        ...applicant,
+        nota: document.getElementById('service-note').value.trim(),
+        estado: 'aprobado',
+        createdAt: Date.now()
+      };
+
+      try {
+        let newId = `sv_${Date.now()}`;
+        if (useLocalFallback) {
+          state.serviceBookings.push({ id: newId, ...payload });
+          saveLocalState();
+        } else {
+          const ref = await addDoc(collection(db, 'reservas_servicios'), payload);
+          newId = ref.id;
+        }
+        closeModal('service-modal');
+        renderServiceSlots();
+        showToast('¡Hora confirmada! Presenta este ticket.', 'success');
+        openTicketModal({ id: newId, ...payload, tipo: 'servicio', espacioNombre: payload.serviceNombre });
+      } catch (err) {
+        console.error(err);
+        showToast('Error al confirmar la reserva.', 'error');
+      }
+    });
+
+    // ==================== MÓDULO C: RANCHO (COMIDA ÚNICA ANTICIPADA) ====================
+    window.openRanchoView = function() {
+      if (!userHasCommission(state.currentUser, 'rancho')) {
+        return showToast('Acceso exclusivo: no estás inscrito en la comisión de Rancho.', 'error');
+      }
+      hideAllMainViews();
+      document.getElementById('header-title').textContent = 'Rancho / Almuerzo';
+      document.getElementById('header-back-btn').classList.remove('hidden');
+      document.getElementById('view-rancho').classList.remove('hidden');
+      document.getElementById('rancho-date-input').min = addDaysStr(1);
+      setRanchoQuickDate(1);
+      lucide.createIcons();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    window.setRanchoQuickDate = function(offsetDays) {
+      const safe = Math.max(1, offsetDays);
+      document.getElementById('rancho-date-input').value = addDaysStr(safe);
+      onRanchoDateChange();
+    };
+
+    window.onRanchoDateChange = function() {
+      const tomorrow = addDaysStr(1);
+      const afterTomorrow = addDaysStr(2);
+      const input = document.getElementById('rancho-date-input');
+      let val = input.value || tomorrow;
+
+      if (val <= addDaysStr(0)) {
+        showToast('Solo puedes inscribirte desde mañana en adelante (no el mismo día).', 'error');
+        val = tomorrow;
+        input.value = tomorrow;
+      }
+
+      document.getElementById('rancho-btn-tomorrow').className = val === tomorrow
+        ? 'flex-1 py-2.5 rounded-xl text-xs font-bold border bg-slate-900 text-white border-slate-900 transition'
+        : 'flex-1 py-2.5 rounded-xl text-xs font-bold border bg-white text-slate-600 border-slate-200 transition';
+      document.getElementById('rancho-btn-after-tomorrow').className = val === afterTomorrow
+        ? 'flex-1 py-2.5 rounded-xl text-xs font-bold border bg-slate-900 text-white border-slate-900 transition'
+        : 'flex-1 py-2.5 rounded-xl text-xs font-bold border bg-white text-slate-600 border-slate-200 transition';
+
+      renderRanchoViewState();
+    };
+
+    function renderRanchoViewState() {
+      const dateStr = document.getElementById('rancho-date-input').value || addDaysStr(1);
+      renderRanchoMenusUI(dateStr);
+
+      const existing = state.ranchoBookings.find(
+        r => r.fecha === dateStr && r.rutClean === state.currentUser.rutClean
+      );
+
+      if (existing) {
+        document.getElementById('rancho-already-booked').classList.remove('hidden');
+        document.getElementById('rancho-form').classList.add('hidden');
+        document.getElementById('rancho-booked-summary').textContent = `${formatDateHuman(dateStr)} • Comida única (${existing.unidad})`;
+      } else {
+        document.getElementById('rancho-already-booked').classList.add('hidden');
+        document.getElementById('rancho-form').classList.remove('hidden');
+        fillApplicantFields('rn');
+      }
+      lucide.createIcons();
+    }
+
+    function renderRanchoMenusUI(dateStr) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const dayOfWeek = new Date(y, m - 1, d).getDay(); // 0=Dom, 1=Lun ... 5=Vie, 6=Sáb
+      const menus = state.ranchoMenus || getDefaultRanchoMenus();
+
+      const dayTitleEl = document.getElementById('rancho-menu-day-title');
+      const dayDescEl = document.getElementById('rancho-menu-day-desc');
+
+      if (dayOfWeek >= 1 && dayOfWeek <= 5) {
+        dayTitleEl.textContent = `Menú del ${WEEKDAY_NAMES[dayOfWeek]}`;
+        dayDescEl.textContent = menus[dayOfWeek] || 'Menú por confirmar con cocina.';
+      } else {
+        dayTitleEl.textContent = dayOfWeek === 6 ? 'Menú Sábado' : 'Menú Domingo';
+        dayDescEl.textContent = 'Fin de semana: servicio sujeto a confirmación de guardia / cocina.';
+      }
+
+      const listEl = document.getElementById('rancho-weekly-menu-list');
+      listEl.innerHTML = [1, 2, 3, 4, 5].map(num => {
+        const isSelected = num === dayOfWeek;
+        return `
+          <div class="rounded-xl px-3 py-2 border text-xs transition ${
+            isSelected
+              ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+              : 'bg-white border-slate-200/80 text-slate-700'
+          }">
+            <span class="font-extrabold ${isSelected ? 'text-emerald-700' : 'text-slate-900'}">${WEEKDAY_NAMES[num]}:</span>
+            <span class="ml-1">${menus[num] || 'Por definir'}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    window.openCurrentRanchoTicket = function() {
+      const dateStr = document.getElementById('rancho-date-input').value || addDaysStr(1);
+      const existing = state.ranchoBookings.find(
+        r => r.fecha === dateStr && r.rutClean === state.currentUser.rutClean
+      );
+      if (existing) openTicketModal({ ...existing, tipo: 'rancho', espacioNombre: 'Rancho - Almuerzo' });
+    };
+
+    window.cancelCurrentRanchoBooking = function() {
+      const dateStr = document.getElementById('rancho-date-input').value || addDaysStr(1);
+      const existing = state.ranchoBookings.find(
+        r => r.fecha === dateStr && r.rutClean === state.currentUser.rutClean
+      );
+      if (!existing) return;
+      openConfirmModal('Cancelar Almuerzo', '¿Deseas anular tu inscripción de almuerzo para esta fecha?', async () => {
+        await deleteBooking('rancho', existing.id);
+        renderRanchoViewState();
+      });
+    };
+
+    document.getElementById('rancho-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const dateStr = document.getElementById('rancho-date-input').value || addDaysStr(1);
+      if (dateStr <= addDaysStr(0)) {
+        return showToast('Las inscripciones al Rancho deben hacerse con al menos 1 día de anticipación.', 'error');
+      }
+      const applicant = readApplicantFields('rn');
+      if (!applicant) return;
+
+      const duplicate = state.ranchoBookings.find(
+        r => r.fecha === dateStr && r.rutClean === applicant.rutClean
+      );
+      if (duplicate) return showToast('Este RUT ya confirmó almuerzo para esta fecha.', 'error');
+
+      const payload = {
+        fecha: dateStr,
+        ...applicant,
+        estado: 'aprobado',
+        createdAt: Date.now()
+      };
+
+      try {
+        let newId = `rn_${Date.now()}`;
+        if (useLocalFallback) {
+          state.ranchoBookings.push({ id: newId, ...payload });
+          saveLocalState();
+        } else {
+          const ref = await addDoc(collection(db, 'rancho_almuerzos'), payload);
+          newId = ref.id;
+        }
+        renderRanchoViewState();
+        showToast('¡Almuerzo confirmado! Presenta este ticket.', 'success');
+        openTicketModal({ id: newId, ...payload, tipo: 'rancho', espacioNombre: 'Rancho - Almuerzo' });
+      } catch (err) {
+        console.error(err);
+        showToast('Error al registrar almuerzo.', 'error');
+      }
+    });
+
+    // ==================== MIS TICKETS Y COMPROBANTE ====================
+    function renderMyBookings() {
+      const rc = state.currentUser.rutClean;
+      const all = [
+        ...state.spaceBookings.filter(b => b.rutClean === rc).map(b => ({ ...b, tipo: 'espacio' })),
+        ...state.serviceBookings.filter(b => b.rutClean === rc).map(b => ({ ...b, tipo: 'servicio', espacioNombre: b.serviceNombre })),
+        ...state.ranchoBookings.filter(b => b.rutClean === rc).map(b => ({ ...b, tipo: 'rancho', espacioNombre: 'Rancho - Almuerzo' }))
+      ].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+      document.getElementById('bookings-count-badge').textContent = all.length;
+      const container = document.getElementById('my-bookings-list');
+
+      if (all.length === 0) {
+        container.innerHTML = '<div class="bg-white rounded-3xl p-8 text-center border border-slate-200/80 text-xs text-slate-400">Aún no tienes solicitudes ni tickets generados.</div>';
+        return;
+      }
+
+      container.innerHTML = all.map((item, idx) => `
+        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm space-y-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h4 class="font-bold text-slate-900 text-sm">${item.espacioNombre}</h4>
+              <p class="text-xs text-slate-500 capitalize">${formatDateHuman(item.fecha)}${item.bloque ? ` • ${item.bloque}` : ''}</p>
+            </div>
+            ${getStatusBadgeHtml(item.estado)}
+          </div>
+          <div class="flex items-center gap-2 pt-2 border-t border-slate-100">
+            <button onclick='openTicketByIndex(${idx})' class="flex-1 py-2 rounded-xl bg-slate-900 text-white font-bold text-xs flex items-center justify-center gap-1.5">
+              <i data-lucide="ticket" class="w-3.5 h-3.5"></i>
+              <span>Ver Ticket</span>
+            </button>
+            <button onclick="confirmCancelBooking('${item.tipo}', '${item.id}')" class="px-3.5 py-2 rounded-xl bg-rose-50 text-rose-600 font-bold text-xs">
+              Cancelar
+            </button>
+          </div>
+        </div>
+      `).join('');
+
+      window._myBookingsCache = all;
+      lucide.createIcons();
+    }
+
+    window.openTicketByIndex = function(idx) {
+      const item = (window._myBookingsCache || [])[idx];
+      if (item) openTicketModal(item);
+    };
+
+    window.confirmCancelBooking = function(tipo, id) {
+      openConfirmModal('Cancelar Reserva', '¿Seguro que deseas anular esta solicitud?', () => deleteBooking(tipo, id));
+    };
+
+    async function deleteBooking(tipo, id) {
+      const colMap = { espacio: 'solicitudes_espacios', servicio: 'reservas_servicios', rancho: 'rancho_almuerzos' };
+      try {
+        if (useLocalFallback) {
+          if (tipo === 'espacio') state.spaceBookings = state.spaceBookings.filter(x => x.id !== id);
+          if (tipo === 'servicio') state.serviceBookings = state.serviceBookings.filter(x => x.id !== id);
+          if (tipo === 'rancho') state.ranchoBookings = state.ranchoBookings.filter(x => x.id !== id);
+          saveLocalState();
+        } else {
+          await deleteDoc(doc(db, colMap[tipo], id));
+        }
+        showToast('Registro eliminado correctamente.', 'info');
+        refreshActiveView();
+      } catch (err) {
+        console.error(err);
+        showToast('Error al eliminar.', 'error');
+      }
+    }
+
+    function openTicketModal(item) {
+      document.getElementById('ticket-id').textContent = `#JAL-${String(item.id || '000000').slice(-6).toUpperCase()}`;
+      document.getElementById('ticket-status').innerHTML = getStatusBadgeHtml(item.estado);
+      document.getElementById('ticket-space').textContent = item.espacioNombre || item.serviceNombre;
+      document.getElementById('ticket-date').textContent = `${formatDateHuman(item.fecha)}${item.bloque ? ` • ${item.bloque}` : ''}`;
+      document.getElementById('ticket-user').textContent = `${item.grado || ''} ${item.nombre || ''}`.trim();
+      document.getElementById('ticket-rut').textContent = `${item.rut} / ${item.celular || '-'}`;
+      document.getElementById('ticket-unit').textContent = item.unidad || '-';
+
+      const extraRow = document.getElementById('ticket-extra-row');
+      const extraText = document.getElementById('ticket-extra');
+      if (item.tipo === 'rancho') {
+        extraRow.classList.remove('hidden');
+        extraText.textContent = 'Almuerzo confirmado (Comida única).';
+      } else if (item.motivo) {
+        extraRow.classList.remove('hidden');
+        extraText.textContent = `${item.motivo} (${item.asistentes || 1} asistentes) • Lista: ${item.listaInvitadosNombre || 'Adjunta'}`;
+      } else if (item.nota) {
+        extraRow.classList.remove('hidden');
+        extraText.textContent = item.nota;
+      } else {
+        extraRow.classList.add('hidden');
+      }
+
+      document.getElementById('ticket-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    // ==================== PANEL ADMINISTRADOR ====================
+    window.switchAdminSubtab = function(sub) {
+      state.adminSubtab = sub;
+      ['rancho', 'espacios', 'servicios', 'nomina'].forEach(s => {
+        document.getElementById(`admin-subtab-${s}`).classList.toggle('hidden', s !== sub);
+        const btn = document.getElementById(`admin-tab-btn-${s}`);
+        btn.className = s === sub
+          ? 'flex-1 py-2 px-3 rounded-xl text-xs font-bold whitespace-nowrap bg-white text-slate-900 shadow-sm transition'
+          : 'flex-1 py-2 px-3 rounded-xl text-xs font-bold whitespace-nowrap text-slate-500 hover:text-slate-800 transition';
+      });
+      if (sub === 'rancho') renderAdminRancho();
+      if (sub === 'espacios') renderAdminEspacios();
+      if (sub === 'servicios') renderAdminServicios();
+      if (sub === 'nomina') renderAdminNomina();
+      lucide.createIcons();
+    };
+
+    // --- ADMIN 1: RANCHO + GRÁFICA ---
+    window.renderAdminRancho = function() {
+      const dateStr = document.getElementById('admin-rancho-date').value || addDaysStr(1);
+      const unitFilter = document.getElementById('admin-rancho-unit-filter').value;
+      const dayList = state.ranchoBookings.filter(r => r.fecha === dateStr);
+      const filtered = unitFilter === 'todas' ? dayList : dayList.filter(r => r.unidad === unitFilter);
+
+      document.getElementById('admin-rancho-total').textContent = dayList.length;
+
+      // Conteo por unidad para la gráfica
+      const countsByUnit = {};
+      dayList.forEach(r => {
+        const u = r.unidad || 'Sin Unidad';
+        countsByUnit[u] = (countsByUnit[u] || 0) + 1;
+      });
+      const labels = Object.keys(countsByUnit);
+      const values = Object.values(countsByUnit);
+
+      const ctx = document.getElementById('rancho-unit-chart').getContext('2d');
+      if (ranchoChartInstance) ranchoChartInstance.destroy();
+      ranchoChartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: labels.length ? labels : ['Sin registros'],
+          datasets: [{
+            label: 'Porciones',
+            data: values.length ? values : [0],
+            backgroundColor: '#10b981',
+            borderRadius: 8
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { beginAtZero: true, ticks: { stepSize: 1, precision: 0 } },
+            x: { grid: { display: false } }
+          }
+        }
+      });
+
+      const listEl = document.getElementById('admin-rancho-list');
+      if (filtered.length === 0) {
+        listEl.innerHTML = '<div class="bg-white rounded-2xl p-6 text-center text-xs text-slate-400 border border-slate-200/80">Sin comensales inscritos para esta fecha.</div>';
+        return;
+      }
+      listEl.innerHTML = filtered.map(r => `
+        <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="font-bold text-slate-900 text-xs truncate">${r.grado} ${r.nombre}</div>
+            <div class="text-[11px] text-slate-500 font-mono">${r.rut} • ${r.unidad}</div>
+          </div>
+          <button onclick="confirmCancelBooking('rancho', '${r.id}')" class="p-2 rounded-xl bg-rose-50 text-rose-600 shrink-0" title="Eliminar">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+          </button>
+        </div>
+      `).join('');
+      lucide.createIcons();
+    };
+
+    window.exportRanchoCSV = function() {
+      const dateStr = document.getElementById('admin-rancho-date').value || addDaysStr(1);
+      const dayList = state.ranchoBookings.filter(r => r.fecha === dateStr);
+      if (dayList.length === 0) return showToast('No hay comensales para exportar en esta fecha.', 'error');
+
+      const header = 'Fecha,Grado,Nombre,RUT,Celular,Unidad\n';
+      const rows = dayList.map(r =>
+        `"${r.fecha}","${r.grado || ''}","${r.nombre || ''}","${r.rut || ''}","${r.celular || ''}","${r.unidad || ''}"`
+      ).join('\n');
+
+      const blob = new Blob(['\uFEFF' + header + rows], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `rancho_jal_cmlr_${dateStr}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Listado CSV descargado para cocina.', 'success');
+    };
+
+    window.openEditMenuModal = function() {
+      const menus = state.ranchoMenus || getDefaultRanchoMenus();
+      for (let i = 1; i <= 5; i++) {
+        document.getElementById(`menu-input-${i}`).value = menus[i] || '';
+      }
+      document.getElementById('menu-modal').classList.remove('hidden');
+      lucide.createIcons();
+    };
+
+    document.getElementById('menu-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const updated = {};
+      for (let i = 1; i <= 5; i++) {
+        updated[i] = document.getElementById(`menu-input-${i}`).value.trim();
+      }
+      try {
+        state.ranchoMenus = updated;
+        if (useLocalFallback) {
+          saveLocalState();
+        } else {
+          await setDoc(doc(db, 'configuracion', 'rancho_menus'), updated);
+        }
+        closeModal('menu-modal');
+        showToast('Minuta semanal publicada en tiempo real.', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Error al guardar la minuta.', 'error');
+      }
+    });
+
+    // --- ADMIN 2: QUINCHOS Y EVENTOS ---
+    function renderAdminEspacios() {
+      const list = [...state.spaceBookings].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      const container = document.getElementById('admin-espacios-list');
+      if (list.length === 0) {
+        container.innerHTML = '<div class="bg-white rounded-2xl p-6 text-center text-xs text-slate-400 border border-slate-200/80">Sin solicitudes de quinchos o sala de eventos.</div>';
+        return;
+      }
+
+      container.innerHTML = list.map(b => `
+        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm space-y-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h4 class="font-bold text-slate-900 text-sm">${b.espacioNombre}</h4>
+              <p class="text-xs font-semibold text-emerald-600 capitalize">${formatDateHuman(b.fecha)}</p>
+            </div>
+            ${getStatusBadgeHtml(b.estado)}
+          </div>
+          <div class="text-xs text-slate-600 space-y-0.5 bg-slate-50 p-2.5 rounded-xl">
+            <div><strong>Solicitante:</strong> ${b.grado} ${b.nombre} (${b.unidad})</div>
+            <div><strong>RUT / Cel:</strong> <span class="font-mono">${b.rut}</span> • ${b.celular}</div>
+            <div><strong>Evento:</strong> ${b.motivo} (${b.asistentes} pers.)</div>
+          </div>
+          ${b.listaInvitadosData ? `
+            <a href="${b.listaInvitadosData}" download="${b.listaInvitadosNombre || 'lista_invitados'}" class="w-full py-2 px-3 rounded-xl bg-indigo-50 text-indigo-700 font-bold text-xs flex items-center justify-center gap-1.5">
+              <i data-lucide="paperclip" class="w-3.5 h-3.5"></i>
+              <span class="truncate">Descargar lista: ${b.listaInvitadosNombre || 'Archivo'}</span>
+            </a>
+          ` : ''}
+          ${b.estado === 'pendiente' ? `
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <button onclick="updateSpaceStatus('${b.id}', 'aprobado')" class="py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs">Aprobar</button>
+              <button onclick="updateSpaceStatus('${b.id}', 'rechazado')" class="py-2 rounded-xl bg-rose-50 text-rose-600 font-bold text-xs">Rechazar</button>
+            </div>
+          ` : ''}
+        </div>
+      `).join('');
+      lucide.createIcons();
+    }
+
+    window.updateSpaceStatus = async function(id, estado) {
+      try {
+        if (useLocalFallback) {
+          const item = state.spaceBookings.find(x => x.id === id);
+          if (item) item.estado = estado;
+          saveLocalState();
+        } else {
+          await updateDoc(doc(db, 'solicitudes_espacios', id), { estado });
+        }
+        showToast(`Solicitud marcada como ${estado}.`, 'success');
+        renderAdminEspacios();
+      } catch (err) {
+        console.error(err);
+        showToast('Error al actualizar estado.', 'error');
+      }
+    };
+
+    // --- ADMIN 3: AGENDA DEPORTES Y SERVICIOS ---
+    window.renderAdminServicios = function() {
+      const svcFilter = document.getElementById('admin-service-filter').value;
+      const dateStr = document.getElementById('admin-service-date').value || addDaysStr(0);
+      const list = state.serviceBookings
+        .filter(b => b.fecha === dateStr && (svcFilter === 'todos' || b.serviceId === svcFilter))
+        .sort((a, b) => (a.bloque || '').localeCompare(b.bloque || ''));
+
+      const container = document.getElementById('admin-servicios-list');
+      if (list.length === 0) {
+        container.innerHTML = '<div class="bg-white rounded-2xl p-6 text-center text-xs text-slate-400 border border-slate-200/80">Sin reservas para los filtros seleccionados.</div>';
+        return;
+      }
+
+      container.innerHTML = list.map(b => `
+        <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="px-2 py-0.5 rounded-lg bg-slate-900 text-white text-[10px] font-bold">${b.bloque}</span>
+              <span class="font-bold text-slate-900 text-xs truncate">${b.serviceNombre}</span>
+            </div>
+            <div class="text-xs text-slate-700 mt-1 truncate">${b.grado} ${b.nombre} (${b.unidad})</div>
+            <div class="text-[11px] text-slate-400 font-mono">${b.rut} • ${b.celular}</div>
+          </div>
+          <button onclick="confirmCancelBooking('servicio', '${b.id}')" class="p-2 rounded-xl bg-rose-50 text-rose-600 shrink-0">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+          </button>
+        </div>
+      `).join('');
+      lucide.createIcons();
+    };
+
+    // --- ADMIN 4: NÓMINA RUT Y CARGA MASIVA DE LISTADOS ---
+    window.renderAdminNomina = function() {
+      const q = (document.getElementById('nomina-search').value || '').toLowerCase().trim();
+      const comFilter = document.getElementById('nomina-comision-filter').value;
+      const list = state.nomina.filter(u => {
+        const matchText =
+          (u.nombre || '').toLowerCase().includes(q) ||
+          (u.rut || '').toLowerCase().includes(q) ||
+          (u.unidad || '').toLowerCase().includes(q);
+        const matchCom = comFilter === 'todas' || userHasCommission(u, comFilter);
+        return matchText && matchCom;
+      });
+
+      const container = document.getElementById('admin-nomina-list');
+      if (list.length === 0) {
+        container.innerHTML = '<div class="bg-white rounded-2xl p-6 text-center text-xs text-slate-400 border border-slate-200/80">Sin coincidencias en la nómina.</div>';
+        return;
+      }
+
+      container.innerHTML = list.map(u => {
+        const userComs = Array.isArray(u.comisiones) ? u.comisiones : [];
+        const isAll = u.rol === 'admin' || userComs.length === ALL_COMISION_IDS.length;
+        const comBadgesHtml = isAll
+          ? '<span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-bold">Todas las comisiones</span>'
+          : (userComs.length === 0
+              ? '<span class="px-2 py-0.5 rounded-md bg-rose-50 text-rose-600 text-[10px] font-bold">Sin comisiones asignadas</span>'
+              : userComs.map(cid => {
+                  const found = COMISIONES.find(c => c.id === cid);
+                  return `<span class="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-semibold">${found ? found.name : cid}</span>`;
+                }).join(''));
+
+        return `
+          <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 space-y-2 shadow-sm">
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="font-bold text-slate-900 text-xs truncate">${u.grado || ''} ${u.nombre}</span>
+                  ${u.rol === 'admin' ? '<span class="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[9px] font-bold uppercase">Admin</span>' : ''}
+                </div>
+                <div class="text-[11px] text-slate-500 font-mono">${u.rut} • ${u.celular || '-'}</div>
+                <div class="text-[11px] text-slate-600 font-medium">${u.unidad || '-'}</div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="openEditNominaModal('${u.id}')" class="p-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200" title="Editar comisiones">
+                  <i data-lucide="pencil" class="w-4 h-4"></i>
+                </button>
+                ${u.rutClean !== state.currentUser.rutClean ? `
+                  <button onclick="confirmDeleteNominaUser('${u.id}')" class="p-2 rounded-xl bg-rose-50 text-rose-600" title="Eliminar">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-1 pt-1.5 border-t border-slate-100">
+              ${comBadgesHtml}
+            </div>
+          </div>
+        `;
+      }).join('');
+      lucide.createIcons();
+    };
+
+    window.toggleAllNominaComisiones = function(checked) {
+      document.querySelectorAll('input[name="nomina-comision"]').forEach(cb => cb.checked = checked);
+    };
+
+    window.openAddNominaModal = function() {
+      document.getElementById('nomina-modal-title').textContent = 'Agregar a Nómina';
+      document.getElementById('nomina-form').reset();
+      document.getElementById('nomina-rut').readOnly = false;
+      toggleAllNominaComisiones(false);
+      document.getElementById('nomina-modal').classList.remove('hidden');
+      lucide.createIcons();
+    };
+
+    window.openEditNominaModal = function(id) {
+      const u = state.nomina.find(item => item.id === id);
+      if (!u) return;
+      document.getElementById('nomina-modal-title').textContent = 'Editar Personal y Comisiones';
+      document.getElementById('nomina-rut').value = u.rut || '';
+      document.getElementById('nomina-rut').readOnly = true;
+      document.getElementById('nomina-grado').value = GRADOS.includes(u.grado) ? u.grado : GRADOS[0];
+      document.getElementById('nomina-name').value = u.nombre || '';
+      document.getElementById('nomina-celular').value = u.celular || '';
+      document.getElementById('nomina-unit').value = UNIDADES.includes(u.unidad) ? u.unidad : UNIDADES[0];
+      document.getElementById('nomina-role').value = u.rol || 'usuario';
+
+      const userComs = Array.isArray(u.comisiones) ? u.comisiones : [];
+      document.querySelectorAll('input[name="nomina-comision"]').forEach(cb => {
+        cb.checked = u.rol === 'admin' || userComs.includes(cb.value);
+      });
+
+      document.getElementById('nomina-modal').classList.remove('hidden');
+      lucide.createIcons();
+    };
+
+    document.getElementById('nomina-rut').addEventListener('input', (e) => {
+      e.target.value = formatRut(e.target.value);
+    });
+
+    document.getElementById('nomina-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const rawRut = document.getElementById('nomina-rut').value.trim();
+      if (!validateRut(rawRut)) return showToast('El RUT ingresado no es válido.', 'error');
+
+      const rutC = cleanRut(rawRut);
+      const role = document.getElementById('nomina-role').value;
+      const selectedComisiones = Array.from(document.querySelectorAll('input[name="nomina-comision"]:checked')).map(cb => cb.value);
+
+      const payload = {
+        id: rutC,
+        rut: formatRut(rawRut),
+        rutClean: rutC,
+        grado: document.getElementById('nomina-grado').value,
+        nombre: document.getElementById('nomina-name').value.trim(),
+        celular: document.getElementById('nomina-celular').value.trim(),
+        unidad: document.getElementById('nomina-unit').value,
+        rol: role,
+        pin: role === 'admin' ? '1234' : '',
+        comisiones: role === 'admin' ? [...ALL_COMISION_IDS] : selectedComisiones,
+        activo: true
+      };
+
+      try {
+        if (useLocalFallback) {
+          const idx = state.nomina.findIndex(x => x.rutClean === rutC);
+          if (idx >= 0) state.nomina[idx] = payload;
+          else state.nomina.push(payload);
+          saveLocalState();
+        } else {
+          await setDoc(doc(db, 'nomina_habilitada', rutC), payload);
+        }
+        closeModal('nomina-modal');
+        renderAdminNomina();
+        showToast('Personal guardado en nómina.', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Error al guardar en nómina.', 'error');
+      }
+    });
+
+    window.confirmDeleteNominaUser = function(id) {
+      openConfirmModal('Quitar de Nómina', 'Esta persona perderá el acceso al portal. ¿Continuar?', async () => {
+        try {
+          if (useLocalFallback) {
+            state.nomina = state.nomina.filter(u => u.id !== id);
+            saveLocalState();
+          } else {
+            await deleteDoc(doc(db, 'nomina_habilitada', id));
+          }
+          renderAdminNomina();
+          showToast('Usuario eliminado de nómina.', 'info');
+        } catch (err) {
+          console.error(err);
+          showToast('Error al eliminar usuario.', 'error');
+        }
+      });
+    };
+
+    // --- CARGA MASIVA DE LISTADOS POR COMISIÓN ---
+    window.openBulkNominaModal = function() {
+      document.getElementById('bulk-nomina-form').reset();
+      document.getElementById('bulk-nomina-modal').classList.remove('hidden');
+      lucide.createIcons();
+    };
+
+    window.handleBulkFileLoad = function(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        document.getElementById('bulk-text-input').value = e.target.result || '';
+      };
+      reader.readAsText(file);
+    };
+
+    document.getElementById('bulk-nomina-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const targetCom = document.getElementById('bulk-comision-select').value;
+      const rawText = document.getElementById('bulk-text-input').value.trim();
+      if (!rawText) return showToast('Pega o carga al menos un RUT.', 'error');
+
+      const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const comsToAdd = targetCom === 'todas' ? [...ALL_COMISION_IDS] : [targetCom];
+      let processed = 0;
+      let skipped = 0;
+
+      for (const line of lines) {
+        // Soportar separadores: punto y coma, coma o tabulación (Excel)
+        const parts = line.split(/[;,\t]+/).map(p => p.trim());
+        const rawRut = parts[0];
+        if (!validateRut(rawRut)) {
+          skipped++;
+          continue;
+        }
+        const rutC = cleanRut(rawRut);
+        const existing = state.nomina.find(u => u.rutClean === rutC);
+
+        let payload;
+        if (existing) {
+          const mergedComs = Array.from(new Set([...(Array.isArray(existing.comisiones) ? existing.comisiones : []), ...comsToAdd]));
+          payload = {
+            ...existing,
+            id: rutC,
+            grado: parts[1] || existing.grado || 'SG2',
+            nombre: parts[2] || existing.nombre || 'Personal Inscrito',
+            celular: parts[3] || existing.celular || '',
+            unidad: parts[4] || existing.unidad || 'JAL CMLR',
+            comisiones: existing.rol === 'admin' ? [...ALL_COMISION_IDS] : mergedComs,
+            activo: true
+          };
+        } else {
+          payload = {
+            id: rutC,
+            rut: formatRut(rawRut),
+            rutClean: rutC,
+            grado: parts[1] || 'SG2',
+            nombre: parts[2] || 'Personal Inscrito',
+            celular: parts[3] || '',
+            unidad: parts[4] || 'JAL CMLR',
+            rol: 'usuario',
+            pin: '',
+            comisiones: [...comsToAdd],
+            activo: true
+          };
         }
 
-        function reservarDia(dia) {
-            if(reservas[dia]) {
-                if(confirm(`El día ${dia} está reservado por ${reservas[dia].nombre}. ¿Deseas eliminar la reserva?`)) {
-                    delete reservas[dia];
-                    localStorage.setItem('quincho_reservas', JSON.stringify(reservas));
-                    renderCalendario();
-                }
-                return;
-            }
-
-            const nombre = prompt(`Agendar quincho para el día ${dia}.\nIngrese el nombre de quien reserva:`);
-            if(nombre) {
-                const esInterno = socios.some(s => s.toLowerCase().includes(nombre.toLowerCase())) || 
-                                  confirm(`¿"${nombre}" es parte del personal con descuento mensual?\n\nAceptar = Sí (Verde)\nCancelar = No (Azul)`);
-                reservas[dia] = { nombre, tipo: esInterno ? 'interno' : 'externo' };
-                localStorage.setItem('quincho_reservas', JSON.stringify(reservas));
-                renderCalendario();
-            }
+        try {
+          if (useLocalFallback) {
+            const idx = state.nomina.findIndex(x => x.rutClean === rutC);
+            if (idx >= 0) state.nomina[idx] = payload;
+            else state.nomina.push(payload);
+          } else {
+            await setDoc(doc(db, 'nomina_habilitada', rutC), payload);
+          }
+          processed++;
+        } catch (err) {
+          console.error(err);
+          skipped++;
         }
+      }
 
-        // Renderizar Socios
-        function renderSocios() {
-            const lista = document.getElementById('lista-socios');
-            lista.innerHTML = '';
-            if(socios.length === 0) {
-                lista.innerHTML = '<li class="p-4 text-slate-500 text-center italic">No hay personal registrado aún.</li>';
-                return;
-            }
-            socios.forEach((s, idx) => {
-                const li = document.createElement('li');
-                li.className = 'flex justify-between items-center p-4 hover:bg-slate-100 transition-colors';
-                li.innerHTML = `
-                    <span class="font-medium text-slate-700">${s}</span> 
-                    <button onclick="borrarSocio(${idx})" class="text-red-500 text-sm font-semibold hover:text-red-700 bg-red-50 px-3 py-1 rounded">Eliminar</button>`;
-                lista.appendChild(li);
-            });
-        }
+      if (useLocalFallback) saveLocalState();
+      closeModal('bulk-nomina-modal');
+      renderAdminNomina();
+      showToast(`Listado cargado: ${processed} habilitados${skipped ? ` (${skipped} omitidos)` : ''}.`, 'success');
+    });
 
-        function agregarSocio() {
-            const input = document.getElementById('nuevo-socio');
-            if(input.value.trim()) {
-                socios.push(input.value.trim());
-                localStorage.setItem('quincho_socios', JSON.stringify(socios));
-                input.value = '';
-                renderSocios();
-            }
-        }
-
-        function borrarSocio(idx) {
-            if(confirm('¿Estás seguro de eliminar a esta persona del registro?')) {
-                socios.splice(idx, 1);
-                localStorage.setItem('quincho_socios', JSON.stringify(socios));
-                renderSocios();
-            }
-        }
-
-        // Iniciar
-        renderCalendario();
-    </script>
+    // Arrancar la app al cargar la ventana
+    window.addEventListener('DOMContentLoaded', initApp);
+  </script>
 </body>
 </html>
